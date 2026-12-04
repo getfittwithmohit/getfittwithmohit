@@ -32,8 +32,8 @@ export async function getUpcomingBooking(clientId: string): Promise<CallBooking 
   return (data as CallBooking) || null
 }
 
-/** Coach: every upcoming booked call, keyed by client id (earliest first). */
-export async function getUpcomingBookingsByClient(): Promise<Record<string, CallBooking>> {
+/** Coach: every upcoming booked call, keyed by client id (earliest first). null = couldn't load (e.g. table not set up). */
+export async function getUpcomingBookingsByClient(): Promise<Record<string, CallBooking> | null> {
   const since = new Date(Date.now() - 90 * 60 * 1000).toISOString()
   const { data, error } = await supabase
     .from('call_bookings')
@@ -41,7 +41,7 @@ export async function getUpcomingBookingsByClient(): Promise<Record<string, Call
     .eq('status', 'booked')
     .gte('start_time', since)
     .order('start_time', { ascending: true })
-  if (error) return {}
+  if (error) return null
   const out: Record<string, CallBooking> = {}
   for (const b of (data || []) as CallBooking[]) if (b.client_id && !out[b.client_id]) out[b.client_id] = b
   return out
