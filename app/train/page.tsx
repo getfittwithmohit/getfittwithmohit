@@ -25,6 +25,7 @@ export default function TrainPage() {
   const [plan, setPlan] = useState<WorkoutPlan | null | undefined>(cached?.plan)
   const [logs, setLogs] = useState<WorkoutLog[]>(cached?.logs ?? [])
   const [plate, setPlate] = useState<{ meals: number; kcal: number } | null>(cached?.plate ?? null)
+  const [tick, setTick] = useState(0)
 
   useEffect(() => {
     if (checking || loading || !client) return
@@ -46,7 +47,7 @@ export default function TrainPage() {
       })
       .catch(() => {})
     return () => { cancelled = true }
-  }, [checking, loading, client])
+  }, [checking, loading, client, tick])
 
   if (checking || loading) return <ScreenSkeleton title="Train" blocks={[110, 200, 72]} />
 
@@ -112,7 +113,7 @@ export default function TrainPage() {
             </div>
           </Card>
 
-          {client && <WorkoutCard clientId={client.id} />}
+          {client && <WorkoutCard clientId={client.id} onChange={() => setTick((t) => t + 1)} />}
 
           <SectionTitle action={<Link href="/workout/plan" className="text-base font-semibold py-2.5 pl-3" style={{ color: T.teal }}>See full plan</Link>}>
             My plan
@@ -129,6 +130,16 @@ export default function TrainPage() {
                 last={i === sessions.length - 1}
               />
             ))}
+          </Group>
+        </>
+      )}
+
+      {plan !== undefined && (
+        <>
+          <SectionTitle>More training</SectionTitle>
+          <Group>
+            <Row icon="pen" title="Log my own workout" subtitle="Your exercises, your sets · earns XP" href="/workout/own" />
+            <Row icon="chart" title="Workout history" subtitle="Past sessions · fix a set you logged wrong" href="/workout/history" last />
           </Group>
         </>
       )}

@@ -96,7 +96,7 @@ export function ClientWorkouts({ clientId, clientName }: { clientId: string; cli
   if (loading) return <p className="text-sm text-[#94a3b8] text-center py-16">Loading workouts…</p>
 
   const openFlags = flags.filter((f) => !f.resolved)
-  const last28 = logs.filter((l) => l.completed_at && istDate(new Date(l.completed_at)) >= formatOffset(-27)).length
+  const last28 = logs.filter((l) => l.status === 'completed' && istDate(new Date(l.completed_at || l.started_at)) >= formatOffset(-27)).length
   const prCount = (sets: WorkoutSet[]) => sets.filter((s) => s.is_pr).length
 
   return (
@@ -174,7 +174,9 @@ export function ClientWorkouts({ clientId, clientName }: { clientId: string; cli
               <button onClick={() => toggleLog(l)} className="flex-1 min-w-[12rem] text-left">
                 <p className="text-sm font-medium text-[#0f172a]">{l.session_name} <span className="text-[#2563eb] text-xs">{openLog?.id === l.id ? '▲' : '▼'}</span></p>
                 <p className="text-xs text-[#94a3b8]">
-                  {l.completed_at ? formatDayLabel(istDate(new Date(l.completed_at))) : ''}
+                  {formatDayLabel(istDate(new Date(l.completed_at || l.started_at)))}
+                  {l.status === 'in_progress' ? ' · not finished' : !l.completed_at ? ' · marked done (no sets)' : ''}
+                  {!l.plan_id && !l.session_id ? ' · own workout' : ''}
                   {l.duration_seconds ? ` · ${formatSeconds(l.duration_seconds)}` : ''}
                   {l.total_volume_kg ? ` · ${Math.round(l.total_volume_kg).toLocaleString('en-IN')} kg` : ''}
                   {l.feel ? ` · felt ${FEEL_LABEL[l.feel]}` : ''}

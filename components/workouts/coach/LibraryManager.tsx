@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { getExercises, saveExercise, type ExerciseInput } from '@/lib/supabase/queries/workouts'
+import { getLibraryExercises, saveExercise, type ExerciseInput } from '@/lib/supabase/queries/workouts'
 import { getVideoEmbedUrl } from '@/lib/utils/video'
 import { youtubeSearchUrl } from '@/lib/utils/workouts'
 import { LOG_TYPE_LABEL, MUSCLE_GROUPS, type Exercise, type LogType, type Location } from '@/lib/types/workouts'
@@ -37,7 +37,7 @@ export function LibraryManager() {
 
   useEffect(() => {
     let cancelled = false
-    getExercises()
+    getLibraryExercises()
       .then((data) => { if (!cancelled) setExercises(data) })
       .catch((err: Error) => { if (!cancelled) setError(err.message) })
       .finally(() => { if (!cancelled) setLoading(false) })

@@ -10,7 +10,8 @@ import type {
   WorkoutPlan,
   WorkoutSet,
 } from '@/lib/types/workouts'
-import { bestScore } from '@/lib/utils/workouts'
+import { bestScore, isPersonalBest, totalVolume } from '@/lib/utils/workouts'
+import { insertWithOptional } from '@/lib/supabase/insertWithOptional'
 
 // Workout queries. All run with the signed-in user's session; Row Level
 // Security (supabase/workouts.sql) decides what each caller can read and
@@ -60,6 +61,33 @@ export async function getExercises(): Promise<Exercise[]> {
   const { data, error } = await supabase.from('exercises').select('*').order('name')
   if (error) fail('Could not load exercises', error)
   return (data || []).map(normaliseExercise)
+}
+
+/** The coach's library only — leaves out exercises clients typed in themselves. */
+export async function getLibraryExercises(): Promise<Exercise[]> {
+  return (await getExercises()).filter((e) => !e.is_custom)
+}
+
+/** What a client can pick from for their own workout: the active library plus their own typed-in ones. */
+export async function getPickableExercises(clientId: string): Promise<Exercise[]> {
+  return (await getExercises()).filter((e) => e.is_active && (!e.is_custom || e.created_by_client === clientId))
+}
+
+/** A client adds an exercise that isn't in the library (goes through the API, which reuses a match by name). */
+export async function addCustomExercise(input: {
+  clientId: string
+  name: string
+  muscle_group: string
+  log_type: LogType
+}): Promise<Exercise> {
+  const res = await fetch('/api/workouts/custom-exercise', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(json.error || 'Could not add that exercise')
+  return normaliseExercise(json.exercise)
 }
 
 export type ExerciseInput = Pick<
@@ -335,6 +363,97 @@ export async function startOrResumeLog(clientId: string, planId: string, session
     .single()
   if (error || !data) fail('Could not start your workout', error)
   return { log: data as WorkoutLog, sets: [] }
+}
+
+/**
+ * "Already did this one": the client trained but didn't log it. Records the
+ * session as done (no sets) so the plan moves on to the next session.
+ * completed_at stays empty — that's what keeps it out of workout XP.
+ */
+export async function markSessionDone(clientId: string, planId: string, session: PlanSession): Promise<WorkoutLog> {
+  const { data, error } = await insertWithOptional<WorkoutLog>(
+    supabase,
+    'workout_logs',
+    { client_id: clientId, plan_id: planId, session_id: session.id, session_name: session.name, status: 'completed' },
+    { entry_type: 'marked' },
+    '*'
+  )
+  if (error || !data) fail('Could not mark the session done', error as { message: string } | null)
+  return data as WorkoutLog
+}
+
+/** Undo "Already did this one" (only marked entries — never a logged workout). */
+export async function undoMarkedDone(logId: string) {
+  const { error } = await supabase.from('workout_logs').delete().eq('id', logId).is('completed_at', null).eq('status', 'completed')
+  if (error) fail('Could not undo', error)
+}
+
+/** Continue today's unfinished own workout, or start a new one. */
+export async function startOrResumeOwnLog(clientId: string): Promise<{ log: WorkoutLog; sets: WorkoutSet[] }> {
+  const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString()
+  const { data: open, error: openError } = await supabase
+    .from('workout_logs')
+    .select('*')
+    .eq('client_id', clientId)
+    .is('plan_id', null)
+    .is('session_id', null)
+    .eq('status', 'in_progress')
+    .gte('started_at', since)
+    .order('started_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (openError) fail('Could not start your workout', openError)
+  if (open) return { log: open as WorkoutLog, sets: await getSetsForLog(open.id) }
+
+  const { data, error } = await insertWithOptional<WorkoutLog>(
+    supabase,
+    'workout_logs',
+    { client_id: clientId, plan_id: null, session_id: null, session_name: 'My own workout' },
+    { entry_type: 'own' },
+    '*'
+  )
+  if (error || !data) fail('Could not start your workout', error as { message: string } | null)
+  return { log: data as WorkoutLog, sets: [] }
+}
+
+/**
+ * Change a set on a workout that's already finished. Re-checks the personal
+ * best against everything logged before that workout, and updates the
+ * workout's total volume.
+ */
+export async function editFinishedSet(
+  log: WorkoutLog,
+  set: WorkoutSet,
+  logType: LogType,
+  values: Pick<WorkoutSet, 'weight_kg' | 'reps' | 'seconds' | 'distance_km'>
+): Promise<{ set: WorkoutSet; totalVolumeKg: number }> {
+  let earlier = supabase
+    .from('workout_sets')
+    .select('weight_kg, reps, seconds, distance_km, log:workout_logs!inner(status, completed_at)')
+    .eq('client_id', set.client_id)
+    .eq('exercise_id', set.exercise_id)
+    .neq('log_id', log.id)
+    .eq('log.status', 'completed')
+    .limit(2000)
+  if (log.completed_at) earlier = earlier.lt('log.completed_at', log.completed_at)
+  const { data: prior, error: priorError } = await earlier
+  if (priorError) fail('Could not check your personal bests', priorError)
+  const previousBest = bestScore(logType, (prior || []).map((p) => normaliseSet(p as Record<string, unknown>)))
+
+  const { data, error } = await supabase
+    .from('workout_sets')
+    .update({ ...values, is_pr: isPersonalBest(logType, previousBest, values) })
+    .eq('id', set.id)
+    .select()
+    .single()
+  if (error || !data) fail('Could not save that set', error)
+  const updated = normaliseSet(data)
+
+  const sets = (await getSetsForLog(log.id)).map((s) => (s.id === updated.id ? updated : s))
+  const volume = Math.round(totalVolume(sets) * 10) / 10
+  const { error: volError } = await supabase.from('workout_logs').update({ total_volume_kg: volume }).eq('id', log.id)
+  if (volError) fail('Could not update the workout total', volError)
+  return { set: updated, totalVolumeKg: volume }
 }
 
 export async function saveSet(set: Omit<WorkoutSet, 'id' | 'completed_at'>): Promise<WorkoutSet> {

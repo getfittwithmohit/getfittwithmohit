@@ -15,7 +15,7 @@ import {
   deletePlan,
   deletePlanExercise,
   deleteSession,
-  getExercises,
+  getLibraryExercises,
   getPlan,
   reorderPlanExercises,
   updatePlan,
@@ -55,7 +55,7 @@ export default function PlanBuilderPage() {
     let cancelled = false
     Promise.all([
       getPlan(planId),
-      getExercises(),
+      getLibraryExercises(),
       supabase.from('clients').select('id, full_name, status').order('full_name'),
     ])
       .then(([p, lib, clientRes]) => {
