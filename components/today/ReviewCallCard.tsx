@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Card, SectionTitle, T } from '@/components/ui/ios'
 import { Icon } from '@/components/ui/Icon'
-import { bookingUrlFor } from '@/lib/calcom/links'
+import { openBooking, preloadBooking, type BookedCall } from '@/lib/calcom/popup'
 import { formatCallTime, getUpcomingBooking, type CallBooking } from '@/lib/supabase/queries/callBookings'
 
 // Weekly review call: "Book" when nothing is booked, otherwise the booked
@@ -17,6 +17,7 @@ export function ReviewCallCard({
 }) {
   const [booking, setBooking] = useState<CallBooking | null | undefined>(undefined)
   const [now, setNow] = useState(0)
+  const [tick, setTick] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -26,18 +27,29 @@ export function ReviewCallCard({
       setNow(Date.now())
     })
     load()
-    // Coming back from cal.com in another tab: pick up the new booking
+    preloadBooking()
+    // Coming back from cal.com in another tab (fallback): pick up the new booking
     const onFocus = () => { if (document.visibilityState === 'visible') load() }
     document.addEventListener('visibilitychange', onFocus)
     return () => {
       cancelled = true
       document.removeEventListener('visibilitychange', onFocus)
     }
-  }, [client.id])
+  }, [client.id, tick])
 
   if (booking === undefined) return null
 
   const open = (url: string) => window.open(url, '_blank', 'noopener')
+
+  // Booked in the pop-up: show it straight away, then re-read once cal.com's
+  // webhook has saved it (that copy has the meeting link)
+  const onBooked = (b: BookedCall) => {
+    setBooking({
+      id: b.uid, cal_uid: b.uid, client_id: client.id, attendee_name: null, attendee_email: null,
+      start_time: b.startTime, end_time: b.endTime, status: 'booked', meeting_url: b.videoCallUrl,
+    })
+    setTimeout(() => setTick((t) => t + 1), 4000)
+  }
 
   if (!booking) {
     return (
@@ -52,7 +64,7 @@ export function ReviewCallCard({
             <p className="m-0 text-sm" style={{ color: T.ter }}>1:1 with Coach Mohit · Sat &amp; Sun</p>
           </div>
           <button
-            onClick={() => open(bookingUrlFor(client))}
+            onClick={() => openBooking(client, onBooked)}
             className="min-h-11 px-4 rounded-full text-[15px] font-bold flex-shrink-0"
             style={{ background: T.cyan, color: T.navy }}
           >
@@ -90,7 +102,7 @@ export function ReviewCallCard({
             </button>
           )}
           <button
-            onClick={() => open(`https://cal.com/reschedule/${booking.cal_uid}`)}
+            onClick={() => openBooking(client, onBooked, booking.cal_uid)}
             className="flex-1 min-h-11 rounded-full text-[15px] font-semibold"
             style={{ background: '#fff', color: T.ink, border: `1px solid ${T.line}` }}
           >
