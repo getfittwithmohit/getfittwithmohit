@@ -7,10 +7,15 @@ export type MealType = (typeof MEAL_TYPES)[number]
 
 const macro = z.coerce.number().min(0).max(5000)
 
+// Portions can be counted (2 roti) or weighed (90 g chicken, 250 ml dal), so
+// the cap has to fit grams and ml — 50 broke every gram item past 50 g.
+const MAX_QTY = 3000
+const qty = z.number().min(0).max(MAX_QTY, 'That portion looks too big — check the amount')
+
 export const plateItemSchema = z.object({
   name: z.string().trim().min(1).transform((s) => s.slice(0, 80)),
   unit: z.string().trim().min(1).transform((s) => s.slice(0, 30)),             // "roti", "katori", "piece", "g", "glass"
-  quantity: z.coerce.number().min(0).max(50),
+  quantity: z.coerce.number().min(0).max(MAX_QTY),
   per_unit: z.object({
     calories: macro,
     protein_g: macro,
@@ -59,14 +64,14 @@ export const analyzeRequestSchema = z.discriminatedUnion('mode', [
   z.object({
     mode: z.literal('recheck'),
     scanId: z.string().uuid(),
-    quantities: z.array(z.number().min(0).max(50)).max(15),
+    quantities: z.array(qty).max(15),
   }),
 ])
 
 export const saveRequestSchema = z.object({
   scanId: z.string().uuid(),
   mealType: z.enum(MEAL_TYPES),
-  quantities: z.array(z.number().min(0).max(50)).max(15),
+  quantities: z.array(qty).max(15),
 })
 
 export const targetsRequestSchema = z.object({

@@ -1,6 +1,7 @@
 'use client'
 
 import { Icon } from '@/components/ui/Icon'
+import { friendlyError } from '@/lib/utils/network'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 import { PageLoader } from '@/components/ui/PageLoader'
@@ -86,12 +87,12 @@ export default function PeakPlatePage() {
     () =>
       fetch('/api/plate/today')
         .then(async (res) => {
-          const data = await res.json()
+          const data = await res.json().catch(() => ({}))
           if (!res.ok) throw new Error(data.error || 'Could not load your plate')
           setToday(data)
           setLoadError('')
         })
-        .catch((e: Error) => setLoadError(e.message)),
+        .catch((e: Error) => setLoadError(friendlyError(e))),
     []
   )
 
@@ -100,11 +101,11 @@ export default function PeakPlatePage() {
     let cancelled = false
     fetch('/api/plate/today')
       .then(async (res) => {
-        const data = await res.json()
+        const data = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(data.error || 'Could not load your plate')
         if (!cancelled) setToday(data)
       })
-      .catch((e: Error) => !cancelled && setLoadError(e.message))
+      .catch((e: Error) => !cancelled && setLoadError(friendlyError(e)))
     return () => {
       cancelled = true
     }
@@ -126,7 +127,7 @@ export default function PeakPlatePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Scan failed. Please try again.')
       setScan(data.scan)
       setQuantities((data.scan as MealLog).items.map((i) => i.quantity))
@@ -134,7 +135,7 @@ export default function PeakPlatePage() {
       setToday((t) => (t ? { ...t, scansLeft: data.scansLeft, targets: data.targets, targetSource: data.targetSource } : t))
       window.scrollTo({ top: 0 })
     } catch (e) {
-      setError((e as Error).message)
+      setError(friendlyError(e))
       setPreview(null)
     } finally {
       setScanning(false)
@@ -150,7 +151,7 @@ export default function PeakPlatePage() {
       setPreview(image)
       await analyze({ mode: 'photo', image, note: note.trim() || null, mealType })
     } catch (err) {
-      setError((err as Error).message)
+      setError(friendlyError(err))
     }
   }
 
@@ -169,13 +170,13 @@ export default function PeakPlatePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: 'recheck', scanId: scan.id, quantities }),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Re-check failed')
       setScan(data.scan)
       setQuantities((data.scan as MealLog).items.map((i) => i.quantity))
       setToday((t) => (t ? { ...t, scansLeft: data.scansLeft } : t))
     } catch (e) {
-      setError((e as Error).message)
+      setError(friendlyError(e))
     } finally {
       setBusy(null)
     }
@@ -191,7 +192,7 @@ export default function PeakPlatePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scanId: scan.id, mealType: scan.meal_type, quantities }),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Could not save')
       if (forMeal && data.meal?.id) {
         const t = await fetch('/api/me/meals', {
@@ -204,7 +205,7 @@ export default function PeakPlatePage() {
       resetScan()
       await loadToday()
     } catch (e) {
-      setError((e as Error).message)
+      setError(friendlyError(e))
     } finally {
       setBusy(null)
     }
