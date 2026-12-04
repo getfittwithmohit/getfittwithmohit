@@ -17,6 +17,7 @@ import {
   saveSet,
   setFeel,
   startOrResumeLog,
+  startOrResumeOwnLog,
   type ExerciseHistory,
 } from '@/lib/supabase/queries/workouts'
 import {
@@ -32,6 +33,8 @@ import { getVideoEmbedUrl } from '@/lib/utils/video'
 import { istDate } from '@/lib/utils/istDate'
 import { beep, keepScreenAwake, unlockAudio } from '@/lib/utils/workoutDevice'
 import type { Feel, PlanExercise, PlanSession, WorkoutLog, WorkoutPlan, WorkoutSet } from '@/lib/types/workouts'
+import { OWN_SESSION_ID, loadOwnPicks, ownSession, storeOwnPicks } from '@/lib/workouts/ownWorkout'
+import { friendlyError } from '@/lib/utils/network'
 
 const CYAN = '#00D4E8'
 const GOLD = '#F5B83D'
@@ -75,6 +78,11 @@ export default function WorkoutPage() {
   const [timer, setTimer] = useState<{ key: string; start: number } | null>(null)
   const [feel, setFeelState] = useState<Feel | null>(null)
   const [finishing, setFinishing] = useState(false)
+  // Best score per exercise before this workout — personal bests are judged
+  // against this, so editing a set re-checks it fairly
+  const [bestBefore, setBestBefore] = useState<Record<string, number>>({})
+  // A set already done that the client tapped to fix ("exerciseId:setNumber")
+  const [editingKey, setEditingKey] = useState<string | null>(null)
 
   const targetBeeped = useRef<string | null>(null)
 
@@ -84,25 +92,44 @@ export default function WorkoutPage() {
     let cancelled = false
     async function load() {
       if (!client) throw new Error('We could not find your client profile. Please sign out and sign in again.')
+      const params = new URLSearchParams(window.location.search)
+      const own = params.get('own') === '1'
       const [activePlan, logs, statement] = await Promise.all([
         getActivePlan(client.id),
         getLogs(client.id, 60),
         getIdentityStatement(client.id),
       ])
-      if (!activePlan) throw new Error('Coach Mohit hasn’t set up your workout plan yet.')
 
-      // A specific session can be chosen (e.g. "train anyway" on a rest day)
-      const requested = new URLSearchParams(window.location.search).get('session')
-      let chosen = activePlan.plan_sessions.find((s) => s.id === requested) || null
-      if (!chosen) {
-        const state = todaysSession(activePlan, logs, istDate(), (l) => istDate(new Date(l.completed_at || l.started_at)))
-        chosen = state.kind === 'ready' ? state.session : state.kind === 'done_today' || state.kind === 'rest_day' ? state.next : null
+      let chosen: PlanSession | null
+      let planForTargets: WorkoutPlan
+      if (own) {
+        // The client's own workout: exercises they picked on /workout/own
+        const picks = loadOwnPicks(client.id)
+        if (!picks.length) {
+          window.location.replace('/workout/own')
+          return
+        }
+        chosen = ownSession(picks)
+        planForTargets = activePlan || {
+          id: '', client_id: client.id, name: 'My own workout', schedule_type: 'rolling', sessions_per_week: 4,
+          start_date: null, weeks: null, progression_enabled: true, status: 'active', created_at: '', updated_at: '', plan_sessions: [],
+        }
+      } else {
+        if (!activePlan) throw new Error('Coach Mohit hasn’t set up your workout plan yet.')
+        planForTargets = activePlan
+        // A specific session can be chosen (e.g. "train anyway" on a rest day, or "do another day")
+        const requested = params.get('session')
+        chosen = activePlan.plan_sessions.find((s) => s.id === requested) || null
+        if (!chosen) {
+          const state = todaysSession(activePlan, logs, istDate(), (l) => istDate(new Date(l.completed_at || l.started_at)))
+          chosen = state.kind === 'ready' ? state.session : state.kind === 'done_today' || state.kind === 'rest_day' ? state.next : null
+        }
       }
       if (!chosen || !chosen.plan_exercises.length) throw new Error('This session has no exercises yet — your coach is still building it.')
 
       const exercises = chosen.plan_exercises.map((pe) => pe.exercise!).filter(Boolean)
       const [{ log: started, sets }, hist] = await Promise.all([
-        startOrResumeLog(client.id, activePlan.id, chosen),
+        own ? startOrResumeOwnLog(client.id) : startOrResumeLog(client.id, planForTargets.id, chosen),
         getExerciseHistory(client.id, exercises),
       ])
       if (cancelled) return
@@ -115,8 +142,9 @@ export default function WorkoutPage() {
         (pe) => sets.filter((s) => s.exercise_id === pe.exercise_id).length < pe.sets
       )
 
-      setPlan(activePlan)
+      setPlan(planForTargets)
       setSession(chosen)
+      setBestBefore(hist.best)
       setLog(started)
       setPreviousLogs(logs.filter((l) => l.status === 'completed'))
       setHistory(hist)
@@ -126,7 +154,7 @@ export default function WorkoutPage() {
       setPhase(sets.length > 0 || !statement ? 'exercise' : 'identity')
     }
     load()
-      .catch((err: Error) => { if (!cancelled) setLoadError(err.message) })
+      .catch((err: Error) => { if (!cancelled) setLoadError(friendlyError(err)) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [client, clientLoading])
@@ -157,6 +185,9 @@ export default function WorkoutPage() {
   )
   const doneSets = pe ? doneSetsFor(pe) : []
   const currentSetNumber = doneSets.length + 1
+  const editingSet = pe && editingKey?.startsWith(`${pe.exercise_id}:`) ? saved[editingKey] || null : null
+  // The set the editor is working on: a done set being fixed, or the next one
+  const activeSetNumber = editingSet ? editingSet.set_number : currentSetNumber
 
   const target = useMemo(() => {
     if (!pe || !exercise || !plan) return null
@@ -166,8 +197,17 @@ export default function WorkoutPage() {
 
   // What the editor shows for the current set: the client's edits if any,
   // else the set they just did, else today's target
-  const currentKey = pe ? setKey(pe.exercise_id, currentSetNumber) : ''
+  const currentKey = pe ? setKey(pe.exercise_id, activeSetNumber) : ''
   const defaults: Draft = useMemo(() => {
+    if (editingSet) {
+      return {
+        weight: editingSet.weight_kg,
+        reps: editingSet.reps,
+        seconds: editingSet.seconds,
+        distance: editingSet.distance_km,
+        minutes: editingSet.seconds ? Math.round(editingSet.seconds / 60) : null,
+      }
+    }
     const prev = doneSets[doneSets.length - 1]
     return {
       weight: prev?.weight_kg ?? target?.weight_kg ?? null,
@@ -177,7 +217,7 @@ export default function WorkoutPage() {
       minutes: target?.seconds ? Math.round(target.seconds / 60) : null,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentKey, target])
+  }, [currentKey, target, editingSet?.id])
   const draft: Draft = draftState?.key === currentKey ? draftState.values : defaults
   const setDraft = (update: (d: Draft) => Draft) => setDraftState({ key: currentKey, values: update(draft) })
   const timerStart = timer?.key === currentKey ? timer.start : null
@@ -242,7 +282,12 @@ export default function WorkoutPage() {
     if (lt === 'time' && !values.seconds) return setError('Start the timer, or set the time with + and −.')
     if (lt === 'time_distance' && !values.seconds && !values.distance_km) return setError('Add your time or distance.')
 
-    const previousBest = history.best[exercise.id] ?? null
+    // Fixing a set: judge the PB against what was there before this workout
+    // and the other sets of this workout, not against the set being changed
+    const otherSets = Object.values(saved).filter((s) => s.exercise_id === exercise.id && s.set_number !== activeSetNumber)
+    const previousBest = editingSet
+      ? Math.max(bestBefore[exercise.id] ?? 0, ...otherSets.map((s) => setScore(lt, s))) || (bestBefore[exercise.id] ?? null)
+      : history.best[exercise.id] ?? null
     const pr = isPersonalBest(lt, previousBest, values)
 
     setSavingSet(true)
@@ -252,12 +297,21 @@ export default function WorkoutPage() {
         log_id: log.id,
         client_id: client.id,
         exercise_id: exercise.id,
-        plan_exercise_id: pe.id,
-        set_number: currentSetNumber,
+        plan_exercise_id: session.id === OWN_SESSION_ID ? null : pe.id,
+        set_number: activeSetNumber,
         ...values,
         is_pr: pr,
       })
       setSaved((s) => ({ ...s, [setKey(exercise.id, row.set_number)]: row }))
+      if (editingSet) {
+        // Fixed an earlier set: stay on this exercise, no rest, no finish
+        const merged = { ...saved, [setKey(exercise.id, row.set_number)]: row }
+        const scores = Object.values(merged).filter((x) => x.exercise_id === exercise.id).map((x) => setScore(lt, x))
+        setHistory((h) => ({ ...h, best: { ...h.best, [exercise.id]: Math.max(bestBefore[exercise.id] ?? 0, ...scores) } }))
+        setEditingKey(null)
+        setPrBanner(null)
+        return
+      }
       if (pr) {
         setHistory((h) => ({ ...h, best: { ...h.best, [exercise.id]: setScore(lt, values) } }))
         setPrBanner(
@@ -286,7 +340,7 @@ export default function WorkoutPage() {
         setPhase('rest')
       }
     } catch (err) {
-      setError((err as Error).message + ' — check your signal and tap again.')
+      setError(friendlyError(err))
     } finally {
       setSavingSet(false)
     }
@@ -300,10 +354,11 @@ export default function WorkoutPage() {
       await finishLog(log.id, (Date.now() - Date.parse(log.started_at)) / 1000, totalVolume(sets))
       setLog({ ...log, status: 'completed', completed_at: new Date().toISOString(), total_volume_kg: totalVolume(sets) })
       setPhase('summary')
+      if (session?.id === OWN_SESSION_ID && client) storeOwnPicks(client.id, null)
       beep(1, 660)
       celebrate()
     } catch (err) {
-      setError((err as Error).message + ' — tap Finish again.')
+      setError(`${friendlyError(err)} Then tap Finish again.`)
     } finally {
       setFinishing(false)
     }
@@ -416,6 +471,8 @@ export default function WorkoutPage() {
             <Check color="#22c55e" size={16} /> “Workout done” will be pre-ticked in today’s check-in
           </p>
           {error && <p className="text-sm text-red-300">{error}</p>}
+
+          <Link href="/workout/history" className="text-[13px] text-[#94a3b8] px-1 underline underline-offset-2 self-start">Logged a set wrong? Fix it in your workout history</Link>
 
           <div className="flex-1" />
           <Link href="/home" className="h-[58px] rounded-[18px] flex items-center justify-center text-[17px] font-bold" style={{ background: CYAN, color: '#0a0f1a' }}>Done</Link>
@@ -543,19 +600,45 @@ export default function WorkoutPage() {
 
         {/* Sets */}
         <div className="mx-4 mt-4 flex flex-col gap-2">
-          {doneSets.map((s) => (
-            <div key={s.id} className="flex items-center gap-3 px-3.5 py-3 rounded-[14px]" style={{ background: s.is_pr ? 'rgba(245,184,61,0.10)' : 'rgba(34,197,94,0.08)' }}>
-              <span className="w-[26px] h-[26px] rounded-full flex items-center justify-center" style={{ background: s.is_pr ? GOLD : '#22c55e' }}><Check color="#0a0f1a" size={14} /></span>
-              <span className="flex-1 text-[15px] text-[#e2e8f0]">Set {s.set_number}{s.is_pr ? ' · PB' : ''}</span>
-              <span className="text-[15px] font-semibold tabular-nums">{describeSet(lt, s)}</span>
-            </div>
-          ))}
+          {doneSets.map((s) => {
+            const isEditing = editingSet?.id === s.id
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => { setError(null); setEditingKey(isEditing ? null : setKey(s.exercise_id, s.set_number)) }}
+                aria-label={`Set ${s.set_number}: ${describeSet(lt, s)}. Tap to ${isEditing ? 'stop editing' : 'fix this set'}`}
+                className="flex items-center gap-3 px-3.5 py-3 rounded-[14px] text-left"
+                style={{
+                  background: s.is_pr ? 'rgba(245,184,61,0.10)' : 'rgba(34,197,94,0.08)',
+                  outline: isEditing ? `1px solid ${CYAN}` : 'none',
+                }}
+              >
+                <span className="w-[26px] h-[26px] rounded-full flex items-center justify-center" style={{ background: s.is_pr ? GOLD : '#22c55e' }}><Check color="#0a0f1a" size={14} /></span>
+                <span className="flex-1 text-[15px] text-[#e2e8f0]">Set {s.set_number}{s.is_pr ? ' · PB' : ''}</span>
+                <span className="text-[15px] font-semibold tabular-nums">{describeSet(lt, s)}</span>
+                <Pencil />
+              </button>
+            )
+          })}
+          {doneSets.length > 0 && !editingSet && (
+            <p className="text-xs text-[#64748b] px-1 -mt-0.5">Logged a set wrong? Tap it to fix.</p>
+          )}
 
-          {currentSetNumber <= pe.sets && (
+          {(currentSetNumber <= pe.sets || editingSet) && (
             <div className="p-4 rounded-[18px] bg-[#121626] flex flex-col gap-3.5" style={{ border: `1px solid ${CYAN}` }}>
               <div className="flex justify-between items-center">
-                <p className="text-[15px] font-semibold">Set {currentSetNumber} of {pe.sets}</p>
-                {target.lastTimeLabel && <p className="text-xs text-[#94a3b8]">{target.lastTimeLabel}</p>}
+                {editingSet ? (
+                  <>
+                    <p className="text-[15px] font-semibold">Fix set {editingSet.set_number}</p>
+                    <button onClick={() => setEditingKey(null)} className="text-sm text-[#94a3b8] min-h-8 px-1">Cancel</button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[15px] font-semibold">Set {currentSetNumber} of {pe.sets}</p>
+                    {target.lastTimeLabel && <p className="text-xs text-[#94a3b8]">{target.lastTimeLabel}</p>}
+                  </>
+                )}
               </div>
 
               {lt === 'weight_reps' && (
@@ -594,7 +677,7 @@ export default function WorkoutPage() {
                   <NumberField label="Distance (km)" value={draft.distance} step={0.1} onChange={(v) => setDraft((d) => ({ ...d, distance: v }))} />
                 </div>
               )}
-              {target.progressed && currentSetNumber === 1 && (
+              {!editingSet && target.progressed && currentSetNumber === 1 && (
                 <p className="text-center text-xs" style={{ color: CYAN }}>+{formatKg(step)} kg on last time — you earned it</p>
               )}
             </div>
@@ -637,7 +720,11 @@ export default function WorkoutPage() {
 
         <div className="flex-1 min-h-6" />
         <div className="px-4 flex flex-col gap-2.5">
-          {currentSetNumber <= pe.sets ? (
+          {editingSet ? (
+            <button onClick={completeSet} disabled={savingSet} className="h-[62px] rounded-[18px] flex items-center justify-center gap-2.5 text-lg font-bold disabled:opacity-60" style={{ background: CYAN, color: '#0a0f1a' }}>
+              <Check color="#0a0f1a" size={20} /> {savingSet ? 'Saving…' : `Save set ${editingSet.set_number}`}
+            </button>
+          ) : currentSetNumber <= pe.sets ? (
             <button onClick={completeSet} disabled={savingSet} className="h-[62px] rounded-[18px] flex items-center justify-center gap-2.5 text-lg font-bold disabled:opacity-60" style={{ background: CYAN, color: '#0a0f1a' }}>
               <Check color="#0a0f1a" size={20} /> {savingSet ? 'Saving…' : 'Set done'}
             </button>
@@ -714,6 +801,14 @@ function Stat({ value, label, color }: { value: string; label: string; color?: s
 function Check({ color, size }: { color: string; size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+  )
+}
+
+function Pencil() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
+    </svg>
   )
 }
 

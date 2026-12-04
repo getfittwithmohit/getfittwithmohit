@@ -15,7 +15,7 @@ function isEat(p: string) {
 
 const TABS: Tab[] = [
   { label: 'Today', href: '/home', icon: 'sun', owns: (p) => p === '/home' },
-  { label: 'Train', href: '/train', icon: 'dumbbell', owns: (p) => p.startsWith('/train') || p.startsWith('/workout/plan') },
+  { label: 'Train', href: '/train', icon: 'dumbbell', owns: (p) => p.startsWith('/train') || p.startsWith('/workout/plan') || p.startsWith('/workout/history') },
   { label: 'Eat', href: '/eat', icon: 'plate', owns: isEat },
   { label: 'Learn', href: '/learn', icon: 'book', owns: (p) => p.startsWith('/learn') || p.startsWith('/courses') || p.startsWith('/ideas') || p.startsWith('/audios') },
   { label: 'Me', href: '/me', icon: 'user', owns: (p) => (p.startsWith('/me') && !isEat(p)) || p.startsWith('/home/') || p.startsWith('/leaderboard') },
@@ -33,7 +33,7 @@ const SHOW_ON = [
   /^\/home(\/progress|\/report)?$/,
   /^\/(train|eat|learn|me)$/,
   /^\/me\/(photos|nutrition|recipes)$/,
-  /^\/workout\/plan$/,
+  /^\/workout\/(plan|history)$/,
   /^\/plate$/,
   /^\/leaderboard$/,
   /^\/courses(\/[^/]+)?$/,

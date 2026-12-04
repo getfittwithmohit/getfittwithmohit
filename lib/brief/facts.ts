@@ -123,7 +123,7 @@ export function buildFacts(i: BriefInput) {
   const training = {
     sessions_completed_this_7_days: trainedThis.length,
     sessions_completed_previous_7_days: completed(prevFrom, prevTo).length,
-    sessions: trainedThis.map((w) => ({ date: dateOf(w.completed_at), name: str(w.session_name), feel: str(w.feel), minutes: num(w.duration_seconds) !== null ? Math.round(num(w.duration_seconds)! / 60) : null })),
+    sessions: trainedThis.map((w) => ({ date: dateOf(w.completed_at || w.started_at), name: str(w.session_name), feel: str(w.feel), minutes: num(w.duration_seconds) !== null ? Math.round(num(w.duration_seconds)! / 60) : null })),
     unresolved_pain_flags: i.painFlags.map((p) => ({ date: dateOf(p.created_at), note: str(p.note) })),
   }
 

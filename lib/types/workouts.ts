@@ -28,6 +28,9 @@ export interface Exercise {
   hotel_alt_id: string | null
   is_active: boolean
   created_at: string
+  /** typed in by a client for their own workout (supabase/workout_flex.sql) */
+  is_custom?: boolean
+  created_by_client?: string | null
 }
 
 export interface PlanExercise {
@@ -83,7 +86,11 @@ export interface WorkoutLog {
   total_volume_kg: number | null
   feel: Feel | null
   coach_high_five: boolean
+  /** plan = logged plan session · marked = "already did this one" (no sets) · own = client's own workout */
+  entry_type?: EntryType
 }
+
+export type EntryType = 'plan' | 'marked' | 'own'
 
 export interface WorkoutSet {
   id: string
