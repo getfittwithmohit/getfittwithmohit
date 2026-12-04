@@ -1,6 +1,7 @@
 'use client'
 
 import { celebrate } from '@/lib/ui/feel'
+import { friendlyError } from '@/lib/utils/network'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 import { useClient } from '@/hooks/useClient'
@@ -185,7 +186,7 @@ export default function DailyCheckinPage() {
           if (eaten) setTickNote(eaten.note)
         }
       } catch (err) {
-        setError((err as Error).message)
+        setError(friendlyError(err))
       } finally {
         setLoading(false)
       }
@@ -251,18 +252,24 @@ export default function DailyCheckinPage() {
     try {
       const result = await submitDailyCheckin(client.id, date, parsed.data)
       storeDraft(date, null)
-      const [rows, xpRows] = await Promise.all([
-        getDailyCheckins(client.id, addDaysIST(today, -60)),
-        getClientXp(client.id),
-      ])
-      setHistory(rows)
-      setXp(xpRows)
+      // The check-in is saved at this point — a failed refresh must not
+      // look like a failed save
+      try {
+        const [rows, xpRows] = await Promise.all([
+          getDailyCheckins(client.id, addDaysIST(today, -60)),
+          getClientXp(client.id),
+        ])
+        setHistory(rows)
+        setXp(xpRows)
+      } catch {
+        if (result.checkin) setHistory((h) => [result.checkin, ...h.filter((c) => c.checkin_date !== date)])
+      }
       setEditing(false)
       setJustSaved({ onTime: result.onTime, coachNotified: result.coachNotified })
       celebrate()
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err) {
-      setError((err as Error).message)
+      setError(friendlyError(err))
     } finally {
       setSaving(false)
     }

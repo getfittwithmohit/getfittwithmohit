@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase/client'
 import type { DailyCheckinInput } from '@/lib/validation/dailyCheckin'
+import { fetchWithRetry } from '@/lib/utils/network'
 
 export interface DailyCheckin extends DailyCheckinInput {
   id: string
@@ -87,15 +88,23 @@ export async function getLastCheckinDates(): Promise<Record<string, string>> {
   return latest
 }
 
+type SubmitResult = { checkin: DailyCheckin; onTime: boolean; coachNotified: boolean | null }
+
 export async function submitDailyCheckin(clientId: string, date: string, answers: DailyCheckinInput) {
-  const res = await fetch('/api/daily-checkin', {
+  // Safe to send twice: today's entry is an update, and a repeat for
+  // yesterday comes back 409 "already in".
+  const { res, retried } = await fetchWithRetry('/api/daily-checkin', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ clientId, date, answers }),
   })
   const json = await res.json().catch(() => ({}))
+  // First attempt saved but its reply was lost, so the retry found it already in
+  if (retried && res.status === 409) {
+    return { checkin: null, onTime: false, coachNotified: null } as unknown as SubmitResult
+  }
   if (!res.ok) throw new Error(json.error || 'Could not save your check-in. Please try again.')
-  return json as { checkin: DailyCheckin; onTime: boolean; coachNotified: boolean | null }
+  return json as SubmitResult
 }
 
 export async function getClientXp(clientId: string): Promise<XpEvent[]> {
