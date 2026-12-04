@@ -17,6 +17,7 @@ type ClientLite = { id: string; full_name: string; status?: string | null }
 // yet, and any booking whose email didn't match a client (link it here).
 export function UpcomingCallsPanel({ clients }: { clients: ClientLite[] }) {
   const [booked, setBooked] = useState<Record<string, CallBooking> | null>(null)
+  const [failed, setFailed] = useState(false)
   const [unmatched, setUnmatched] = useState<CallBooking[]>([])
   const [pick, setPick] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
@@ -28,6 +29,7 @@ export function UpcomingCallsPanel({ clients }: { clients: ClientLite[] }) {
     let cancelled = false
     Promise.all([getUpcomingBookingsByClient(), getUnmatchedBookings()]).then(([b, u]) => {
       if (cancelled) return
+      if (!b) { setFailed(true); return }
       setBooked(b)
       setUnmatched(u)
       setNow(Date.now())
@@ -35,14 +37,12 @@ export function UpcomingCallsPanel({ clients }: { clients: ClientLite[] }) {
     return () => { cancelled = true }
   }, [tick])
 
-  if (!booked) return null
+  if (failed || !booked) return null
 
   const name = new Map(clients.map((c) => [c.id, c.full_name]))
   const list = Object.values(booked).sort((a, b) => a.start_time.localeCompare(b.start_time))
   const active = clients.filter((c) => (c.status || 'active') === 'active')
   const notBooked = active.filter((c) => !booked[c.id]).sort((a, b) => a.full_name.localeCompare(b.full_name))
-  // Nothing booked and nothing to fix yet (e.g. the SQL hasn't been run): stay out of the way
-  if (list.length === 0 && unmatched.length === 0) return null
 
   const link = async (b: CallBooking) => {
     if (!pick[b.id]) return
@@ -63,6 +63,10 @@ export function UpcomingCallsPanel({ clients }: { clients: ClientLite[] }) {
         <Icon name="calendar" size={18} />Review calls booked
         <span className="text-[13px] font-medium text-[#64748b]">{list.length} of {active.length} active</span>
       </p>
+
+      {list.length === 0 && unmatched.length === 0 && (
+        <p className="text-sm text-[#64748b] m-0 px-1">No upcoming calls booked yet. Bookings from cal.com show up here automatically.</p>
+      )}
 
       {list.map((b) => {
         const soon = now >= new Date(b.start_time).getTime() - 15 * 60 * 1000
