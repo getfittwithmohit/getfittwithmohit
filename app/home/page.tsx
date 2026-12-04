@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/Icon'
 import { Badge, Card, Group, LargeTitle, Row, Screen, SectionTitle, Skeleton, T, ScreenSkeleton } from '@/components/ui/ios'
 import { SaverSheet } from '@/components/today/SaverSheet'
 import { WeekFocus } from '@/components/today/WeekFocus'
+import { ReviewCallCard } from '@/components/today/ReviewCallCard'
 import { loadToday, type TodayData, type TodayStep } from '@/lib/today/loadToday'
 import { getCached, setCached } from '@/lib/ui/cache'
 import { PullToRefresh } from '@/components/ui/PullToRefresh'
@@ -96,6 +97,7 @@ export default function TodayPage() {
         <TodayList data={data} greeting={`${greeting}, ${firstName}`} onSaver={() => setSaverOpen(true)} />
       )}
 
+      <ReviewCallCard key={`call-${focusKey}`} client={client} />
       <WeekFocus key={focusKey} />
 
       <SectionTitle>Thought for today</SectionTitle>

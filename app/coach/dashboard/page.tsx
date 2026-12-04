@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { RenewalsPanel } from '@/components/dashboard/RenewalsPanel'
 import { CallNotesInbox } from '@/components/dashboard/CallNotesInbox'
+import { UpcomingCallsPanel } from '@/components/dashboard/UpcomingCallsPanel'
 import { useClients, ClientSummary } from '@/hooks/useClients'
 import { ClientList } from '@/components/dashboard/ClientList'
 import { DetailPanel } from '@/components/dashboard/DetailPanel'
@@ -137,6 +138,11 @@ export default function DashboardPage() {
         {/* Subscriptions ending soon */}
         <div className={`${selected ? 'hidden md:block' : ''} empty:hidden`}>
           <RenewalsPanel />
+        </div>
+
+        {/* Review calls booked on cal.com */}
+        <div className={`${selected ? 'hidden md:block' : ''} empty:hidden`}>
+          <UpcomingCallsPanel clients={clients} />
         </div>
 
         {/* Recorded calls: notes ready to review / calls to file */}

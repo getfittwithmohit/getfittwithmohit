@@ -14,6 +14,7 @@ import type { CheckinFormData } from '@/lib/types/forms'
 import { useCheckinStore } from '@/store/checkinStore'
 import { Screen, T } from '@/components/ui/ios'
 import { SuccessScreen } from '@/components/layout/SuccessScreen'
+import { bookingUrlFor } from '@/lib/calcom/links'
 import { Step01Metrics } from '@/components/forms/checkin/Step01Metrics'
 import { Step02Adherence } from '@/components/forms/checkin/Step02Adherence'
 import { Step03Wellbeing } from '@/components/forms/checkin/Step03Wellbeing'
@@ -207,6 +208,7 @@ fetch('/api/checkin', {
         name="you"
         message="Coach Mohit will review everything before your call. Show up ready — he'll have everything he needs to make your session count."
         showBooking={true}
+        bookingUrl={bookingUrlFor(client)}
       />
     )
   }

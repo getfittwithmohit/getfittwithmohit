@@ -13,6 +13,7 @@ import { getLeaderboard } from '@/lib/supabase/queries/dailyCheckin'
 import { loadSetupItems } from '@/lib/today/loadToday'
 import { addDaysIST, todayIST } from '@/lib/utils/istDate'
 import { confirmDialog } from '@/lib/ui/feedback'
+import { ReviewCallCard } from '@/components/today/ReviewCallCard'
 
 // Me tab: who you are in the programme, your numbers, and everything about
 // progress and identity in one grouped list.
@@ -106,6 +107,7 @@ export default function MePage() {
         <Row icon="chart" title="My progress" subtitle="Weight, waist and streak charts" href="/home/progress" />
         <Row icon="file" title="Transformation report" subtitle="Your 7-section report" href="/home/report" last />
       </Group>
+      {client && <ReviewCallCard client={client} compact />}
 
       <SectionTitle>Who I’m becoming</SectionTitle>
       <Group>

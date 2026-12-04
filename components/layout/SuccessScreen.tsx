@@ -1,10 +1,12 @@
 import { go } from '@/lib/ui/navigate'
 import { Screen, T } from '@/components/ui/ios'
+import { BOOKING_URL } from '@/lib/calcom/links'
 
 interface SuccessScreenProps {
   name: string
   message?: string
   showBooking?: boolean
+  bookingUrl?: string
   title?: string
 }
 
@@ -12,6 +14,7 @@ export function SuccessScreen({
   name,
   message = 'Coach Mohit will review your profile within 24 hours and reach out to schedule your first Lifestyle & Routine Audit Consultation.',
   showBooking = false,
+  bookingUrl = BOOKING_URL,
   title,
 }: SuccessScreenProps) {
   return (
@@ -38,7 +41,7 @@ export function SuccessScreen({
             Coach Mohit is available Saturday &amp; Sunday. He&apos;ll have reviewed your check-in before the call.
           </p>
           <button
-            onClick={() => window.open('https://cal.com/fittnesscoach/weekly-review-call-for-1-1-clients-only?overlayCalendar=true', '_blank')}
+            onClick={() => window.open(bookingUrl, '_blank')}
             className="w-full min-h-[54px] rounded-2xl text-[17px] font-bold"
             style={{ background: T.cyan, color: T.navy }}
           >
