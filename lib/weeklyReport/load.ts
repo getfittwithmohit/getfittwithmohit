@@ -1,12 +1,12 @@
 // Server-only. Builds every active client's weekly report from the source
 // rows (computed on demand — nothing is stored). Callers must have run
-// requireCoach() first: data is read with the service role, and XP/rank come
+// requireCoach() first: data is read with the service role, and XP comes
 // from gfm_leaderboard() called as the signed-in coach.
 
 import { createClient } from '@supabase/supabase-js'
 import { createClient as createSessionClient } from '@/lib/supabase/server'
 import { addDaysIST, istDate, todayIST } from '@/lib/utils/istDate'
-import { tierFor, type ReportPeriod, type WeeklyReport } from './build'
+import { shortName, tierFor, type LeaderboardEntry, type ReportPeriod, type WeeklyReport } from './build'
 
 export const db = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -52,19 +52,28 @@ export async function loadWeeklyReports(period: ReportPeriod) {
   if (dailyRes.error) fail('Could not load daily check-ins', dailyRes.error)
   if (weeklyRes.error) fail('Could not load weekly check-ins', weeklyRes.error)
 
-  // XP + rank from the leaderboard, as the coach (keeps XP rules in one place)
-  const xpByClient = new Map<string, { xp: number; rank: number }>()
-  let rankOf: number | null = null
+  // XP from the leaderboard, as the coach (keeps XP rules in one place).
+  // Individual reports get XP only; the ranking goes to the community group.
+  const xpByClient = new Map<string, number>()
+  let leaderboard: LeaderboardEntry[] = []
+  let leaderboardError: string | null = null
   try {
     const session = await createSessionClient()
     const { data, error } = await session.rpc('gfm_leaderboard', { p_period: period })
     if (error) throw error
-    const rows = (data || []) as { client_id: string; xp: number; rank: number; is_hidden: boolean }[]
-    const ranked = rows.filter((r) => !r.is_hidden)
-    rankOf = ranked.length
-    rows.forEach((r) => xpByClient.set(r.client_id, { xp: r.xp, rank: r.is_hidden ? 0 : r.rank }))
+    const rows = (data || []) as { client_id: string; display_name: string; xp: number; checkin_days?: number; is_hidden: boolean }[]
+    rows.forEach((r) => xpByClient.set(r.client_id, r.xp))
+    // Community version: hidden clients (and demo profiles) left out, re-ranked
+    leaderboard = rows
+      .filter((r) => !r.is_hidden)
+      .sort((a, b) => b.xp - a.xp)
+      .map((r) => ({ name: shortName(r.display_name), xp: r.xp, checkinDays: r.checkin_days ?? null, rank: 0 }))
+    leaderboard.forEach((e, i) => {
+      e.rank = i > 0 && e.xp === leaderboard[i - 1].xp ? leaderboard[i - 1].rank : i + 1
+    })
   } catch (err) {
     console.error('Weekly report: leaderboard unavailable', err)
+    leaderboardError = (err as { message?: string })?.message || 'Leaderboard unavailable'
   }
 
   const active = (clientRes.data || []).filter((c) => (c.status || 'active') === 'active')
@@ -128,12 +137,10 @@ export async function loadWeeklyReports(period: ReportPeriod) {
       weeklyCheckinDone: inWeek.length > 0,
       weightKg: latest ? Number(latest.weight_kg) : null,
       weightChangeKg: weightChange,
-      xp: xp ? xp.xp : null,
-      rank: xp && xp.rank ? xp.rank : null,
-      rankOf: xp && xp.rank ? rankOf : null,
+      xp: xp ?? null,
       tier: tierFor(counted.length, days.length),
     }
   })
 
-  return { weekStart, weekEnd, reports }
+  return { weekStart, weekEnd, reports, leaderboard, leaderboardError }
 }

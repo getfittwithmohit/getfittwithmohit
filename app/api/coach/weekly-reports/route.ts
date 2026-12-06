@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   try {
     await requireCoach()
     const period = periodOf(req.nextUrl.searchParams.get('period'))
-    const { weekStart, weekEnd, reports } = await loadWeeklyReports(period)
+    const { weekStart, weekEnd, reports, leaderboard, leaderboardError } = await loadWeeklyReports(period)
 
     const { data: sends, error } = await db
       .from('weekly_report_sends')
@@ -34,6 +34,8 @@ export async function GET(req: NextRequest) {
       weekStart,
       weekEnd,
       reports,
+      leaderboard,
+      leaderboardError,
       sends: sends || [],
       setupNeeded: !!error && isMissingTable(error),
     })
