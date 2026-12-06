@@ -3,7 +3,8 @@ import { AuthError, authErrorResponse, requireCoach } from '@/lib/supabase/serve
 import { admin } from '@/lib/nutrition/ai'
 import { addDaysIST, todayIST } from '@/lib/utils/istDate'
 
-// Coach only: a client's meal ticks for the last 7 days (today included).
+// Coach only: a client's meal ticks and saved PEAK Plate meals for the last
+// 7 days (today included).
 export async function GET(req: NextRequest) {
   try {
     await requireCoach()
@@ -18,8 +19,22 @@ export async function GET(req: NextRequest) {
       .gte('tick_date', from)
       .lte('tick_date', today)
     if (error) throw new Error(error.message)
+    // PEAK Plate meals saved straight from Snap (not via an Eat tick)
+    const { data: plates, error: plateError } = await admin
+      .from('meal_logs')
+      .select('id, meal_date, meal_type, title, protein_g, calories')
+      .eq('client_id', clientId)
+      .eq('logged', true)
+      .gte('meal_date', from)
+      .lte('meal_date', today)
+      .order('logged_at', { ascending: true })
+    if (plateError) throw new Error(plateError.message)
     const days = Array.from({ length: 7 }, (_, i) => addDaysIST(from, i))
-      .map((date) => ({ date, ticks: (data || []).filter((t) => t.tick_date === date) }))
+      .map((date) => ({
+        date,
+        ticks: (data || []).filter((t) => t.tick_date === date),
+        plates: (plates || []).filter((p) => p.meal_date === date),
+      }))
     return NextResponse.json({ days })
   } catch (err) {
     if (err instanceof AuthError) return authErrorResponse(err)
