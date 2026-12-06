@@ -6,10 +6,12 @@ import { PageLoader } from '@/components/ui/PageLoader'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 import { go } from '@/lib/ui/navigate'
 import {
+  leaderboardText,
   rangeLabel,
   TIER_LABEL,
   whatsappText,
   type ReportPeriod,
+  type LeaderboardEntry,
   type ReportTier,
   type WeeklyReport,
 } from '@/lib/weeklyReport/build'
@@ -49,7 +51,15 @@ async function postJson(body: Record<string, unknown>) {
 export default function CoachReportsPage() {
   const { checking } = useAuthGuard('coach')
   const [period, setPeriod] = useState<ReportPeriod>(defaultPeriod)
-  const [data, setData] = useState<{ weekStart: string; weekEnd: string; reports: WeeklyReport[]; setupNeeded: boolean } | null>(null)
+  const [data, setData] = useState<{
+    weekStart: string
+    weekEnd: string
+    reports: WeeklyReport[]
+    leaderboard: LeaderboardEntry[]
+    leaderboardError: string | null
+    setupNeeded: boolean
+  } | null>(null)
+  const [boardOpen, setBoardOpen] = useState(false)
   const [sends, setSends] = useState<Send[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -72,7 +82,14 @@ export default function CoachReportsPage() {
     load(period)
       .then((json) => {
         if (cancelled) return
-        setData({ weekStart: json.weekStart, weekEnd: json.weekEnd, reports: json.reports, setupNeeded: json.setupNeeded })
+        setData({
+          weekStart: json.weekStart,
+          weekEnd: json.weekEnd,
+          reports: json.reports,
+          leaderboard: json.leaderboard || [],
+          leaderboardError: json.leaderboardError || null,
+          setupNeeded: json.setupNeeded,
+        })
         setSends(json.sends)
         setError(null)
         setCardError({})
@@ -131,6 +148,17 @@ export default function CoachReportsPage() {
       setSent(r.clientId, 'whatsapp', false)
       fail(r.clientId, err.message)
     })
+  }
+
+  const copyBoard = async () => {
+    if (!data) return
+    try {
+      await navigator.clipboard.writeText(leaderboardText(data.leaderboard, data.weekStart, data.weekEnd))
+      setCopied('__board')
+      setTimeout(() => setCopied((c) => (c === '__board' ? null : c)), 2000)
+    } catch {
+      setBoardOpen(true)
+    }
   }
 
   const toggleWhatsapp = async (r: WeeklyReport) => {
@@ -197,6 +225,40 @@ export default function CoachReportsPage() {
         {data?.setupNeeded && (
           <div className="bg-amber-50 border border-amber-200 text-amber-900 text-sm rounded-xl px-4 py-3">
             One-time setup: run <code className="font-mono">supabase/weekly_reports.sql</code> in the Supabase SQL Editor so the app can remember who you&apos;ve sent reports to. Copying works already.
+          </div>
+        )}
+
+        {/* Community leaderboard — for the group with all 1:1 clients */}
+        {data && (
+          <div className="bg-[#1a1f3a] rounded-2xl p-4 text-white">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="min-w-0">
+                <p className="text-[16px] font-bold">🏆 Community leaderboard</p>
+                <p className="text-[13px] text-white/60 mt-0.5">
+                  For the 1:1 community group · first name + initial · hidden clients left out
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={copyBoard}
+                  disabled={!!data.leaderboardError}
+                  className="text-sm font-semibold px-4 min-h-10 rounded-full bg-[#00D4E8] text-[#1a1f3a] disabled:opacity-40"
+                >
+                  {copied === '__board' ? 'Copied ✓' : 'Copy for group'}
+                </button>
+                <button onClick={() => setBoardOpen(!boardOpen)} className="text-sm text-[#00D4E8] px-2 min-h-10">
+                  {boardOpen ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            </div>
+            {data.leaderboardError && (
+              <p className="text-[13px] text-[#FCA5A5] mt-2">Leaderboard couldn&apos;t load: {data.leaderboardError}</p>
+            )}
+            {boardOpen && !data.leaderboardError && (
+              <pre className="mt-3 whitespace-pre-wrap break-words font-sans text-[14px] leading-relaxed bg-white/5 rounded-xl p-3 select-text">
+                {leaderboardText(data.leaderboard, data.weekStart, data.weekEnd)}
+              </pre>
+            )}
           </div>
         )}
 

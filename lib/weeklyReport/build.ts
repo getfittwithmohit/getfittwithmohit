@@ -33,8 +33,6 @@ export interface WeeklyReport {
   weightKg: number | null
   weightChangeKg: number | null
   xp: number | null
-  rank: number | null
-  rankOf: number | null
   tier: ReportTier | null // null = no days to judge yet
 }
 
@@ -92,7 +90,7 @@ export function statLines(r: WeeklyReport): [string, string, string][] {
     lines.push(['⚖️', 'Weight', `${one(r.weightKg)} kg${r.weightChangeKg !== null ? ` (${signedKg(r.weightChangeKg)})` : ''}`])
   }
   if (r.xp !== null) {
-    lines.push(['🏆', 'XP this week', `${r.xp}${r.rank ? ` · #${r.rank} of ${r.rankOf}` : ''}`])
+    lines.push(['🏆', 'XP this week', `${r.xp}`])
   }
   return lines
 }
@@ -193,4 +191,51 @@ export function emailHtml(r: WeeklyReport): string {
       <p style="color:#00D4E8;font-size:12px;font-weight:500;letter-spacing:1px;margin:0;">TRANSFORM TO INSPIRE</p>
     </div>
   </div>`
+}
+
+// ---------------------------------------------------------------------------
+// Community leaderboard — one message for the group with all 1:1 clients.
+// ---------------------------------------------------------------------------
+
+export interface LeaderboardEntry {
+  rank: number
+  name: string // "Priya S."
+  xp: number
+  checkinDays: number | null
+}
+
+// "Priya Sharma" -> "Priya S." (same rule as the in-app leaderboard)
+export function shortName(full: string): string {
+  const parts = (full || '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'Client'
+  if (parts.length === 1) return parts[0]
+  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`
+}
+
+const MEDAL = ['🥇', '🥈', '🥉']
+
+export function leaderboardText(entries: LeaderboardEntry[], weekStart: string, weekEnd: string): string {
+  const onBoard = entries.filter((e) => e.xp > 0)
+  const rest = entries.length - onBoard.length
+  const lines = onBoard.map((e) => {
+    const badge = e.rank <= 3 ? MEDAL[e.rank - 1] : `${e.rank}.`
+    const days = e.checkinDays !== null ? ` · ${e.checkinDays}/7 days` : ''
+    return `${badge} ${e.name} · ${e.xp} XP${days}`
+  })
+  const perfect = onBoard.filter((e) => e.checkinDays === 7).map((e) => e.name)
+  const parts = [
+    `🏆 *GFM 1:1 Leaderboard* 🏆\n${rangeLabel(weekStart, weekEnd)}`,
+    lines.length ? lines.join('\n') : 'No XP on the board yet this week.',
+  ]
+  if (onBoard.length) {
+    parts.push(`👑 Huge shout-out to ${onBoard.filter((e) => e.rank === 1).map((e) => e.name).join(' & ')} for leading the week! 🔥`)
+  }
+  if (perfect.length) {
+    parts.push(`💯 Showed up all 7 days: ${perfect.join(', ')} 🙌 This is what commitment looks like!`)
+  }
+  if (rest > 0) {
+    parts.push(`${rest} more ${rest === 1 ? 'champion is' : 'champions are'} yet to get on the board. New week, fresh start. Let's see you up there 💪`)
+  }
+  parts.push(`Every check-in, workout and ritual earns XP. The leaderboard resets Monday. Show up every single day 🚀\n\n— Coach Mohit`)
+  return parts.join('\n\n')
 }
