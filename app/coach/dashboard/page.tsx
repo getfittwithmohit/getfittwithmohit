@@ -14,6 +14,7 @@ import { Icon, type IconName } from '@/components/ui/Icon'
 
 const TOOLS: { href: string; icon: IconName; label: string; color: string }[] = [
   { href: '/coach/dashboard/daily', icon: 'clipboard', label: 'Daily check-ins', color: '#007A8A' },
+  { href: '/coach/dashboard/reports', icon: 'chart', label: 'Sunday reports', color: '#DC2626' },
   { href: '/coach/dashboard/workouts', icon: 'dumbbell', label: 'Workouts', color: '#4a7fd4' },
   { href: '/coach/dashboard/nutrition', icon: 'leaf', label: 'Nutrition', color: '#16A34A' },
   { href: '/plate', icon: 'plate', label: 'PEAK Plate', color: '#D97706' },
@@ -93,7 +94,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Tools */}
-        <div className={`${hideOnPhone} gap-2 overflow-x-auto gfm-no-scrollbar -mx-3 px-3 md:mx-0 md:px-0 pb-1 md:grid md:grid-cols-7`}>
+        <div className={`${hideOnPhone} gap-2 overflow-x-auto gfm-no-scrollbar -mx-3 px-3 md:mx-0 md:px-0 pb-1 md:grid md:grid-cols-8`}>
           {TOOLS.map((t) => (
             <button
               key={t.href}
