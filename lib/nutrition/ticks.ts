@@ -106,3 +106,49 @@ export function patternNotes(meals: PlanMeal[], days: { date: string; ticks: Mea
   if (notes.length === 0) notes.push('Eating to plan this week. Nothing to fix.')
   return notes.slice(0, 3)
 }
+
+// A PEAK Plate meal the client saved on its own (not from Eat's "Snap it").
+export interface PlateLog {
+  id: string
+  meal_date: string
+  meal_type: 'breakfast' | 'lunch' | 'snack' | 'dinner'
+  title: string
+  protein_g: number | string | null
+  calories: number | null
+}
+
+function mealKind(name: string): PlateLog['meal_type'] {
+  const n = name.toLowerCase()
+  if (/breakfast|morning/.test(n)) return 'breakfast'
+  if (/lunch/.test(n)) return 'lunch'
+  if (/dinner|supper/.test(n)) return 'dinner'
+  return 'snack'
+}
+
+// Coach view: fold a day's PEAK Plate saves into the plan meals they belong
+// to, so a client who snaps instead of ticking still shows up. A real tick
+// always wins; a snap only fills a meal the client didn't tick. Snaps that
+// fit no open meal come back as extras.
+export function withPlateLogs(meals: PlanMeal[], ticks: MealTick[], logs: PlateLog[]): { ticks: MealTick[]; extras: PlateLog[] } {
+  const linked = new Set(ticks.map((t) => t.plate_log_id).filter(Boolean))
+  const real = new Set(ticks.map((t) => t.meal_id))
+  const made = new Map<string, MealTick>()
+  const extras: PlateLog[] = []
+  const open = (m: PlanMeal) => !real.has(m.id)
+
+  for (const log of logs) {
+    if (linked.has(log.id)) continue
+    const same = meals.filter((m) => open(m) && mealKind(m.name) === log.meal_type)
+    // Prefer an untouched meal of the same kind, then one already holding a snap
+    let meal = same.find((m) => !made.has(m.id)) || same[0]
+    if (!meal && log.meal_type === 'breakfast' && meals[0] && open(meals[0])) meal = meals[0]
+    if (!meal && log.meal_type === 'dinner' && meals.length && open(meals[meals.length - 1])) meal = meals[meals.length - 1]
+    if (!meal) { extras.push(log); continue }
+    const protein = log.protein_g == null ? null : Number(log.protein_g)
+    const prev = made.get(meal.id)
+    made.set(meal.id, prev
+      ? { ...prev, option_title: `${prev.option_title} + ${log.title}`, protein_g: (prev.protein_g ?? 0) + (protein ?? 0), kcal: (prev.kcal ?? 0) + (log.calories ?? 0) }
+      : { tick_date: log.meal_date, meal_id: meal.id, meal_name: meal.name, status: 'else', option_id: null, option_title: log.title, protein_g: protein, kcal: log.calories, plate_log_id: log.id })
+  }
+  return { ticks: [...ticks, ...made.values()], extras }
+}
