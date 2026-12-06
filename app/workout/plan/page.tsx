@@ -10,6 +10,7 @@ import { describeTarget, formatSeconds, isoWeekday, todaysSession, youtubeSearch
 import { getVideoEmbedUrl } from '@/lib/utils/video'
 import { addDaysIST, istDate, todayIST } from '@/lib/utils/istDate'
 import type { PlanSession, WorkoutLog, WorkoutPlan } from '@/lib/types/workouts'
+import { describeFormat, exerciseTarget, isHiit, sessionMinutes, usesExerciseTargets } from '@/lib/workouts/hiit'
 
 const CYAN = '#00D4E8'
 const WEEKDAYS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -130,9 +131,6 @@ function logDate(l: WorkoutLog) {
   return istDate(new Date(l.completed_at || l.started_at))
 }
 
-function sessionMinutes(s: PlanSession) {
-  return Math.max(10, Math.round(s.plan_exercises.reduce((m, pe) => m + pe.sets * ((pe.target_seconds || 45) + pe.rest_seconds), 0) / 60))
-}
 
 function SessionCard({
   session, isToday, isNext, done, open, onToggle, videoFor, setVideoFor,
@@ -167,7 +165,7 @@ function SessionCard({
           </div>
           <p className="text-white text-base font-semibold mt-1 truncate">{session.name}</p>
           <p className="text-xs text-[#94a3b8] mt-0.5">
-            {count} exercise{count === 1 ? '' : 's'} · ~{sessionMinutes(session)} min
+            {isHiit(session) ? describeFormat(session) : `${count} exercise${count === 1 ? '' : 's'}`} · ~{sessionMinutes(session)} min
           </p>
         </div>
         <span className="text-[#94a3b8] text-lg transition-transform" style={{ transform: open ? 'rotate(180deg)' : 'none' }}>⌄</span>
@@ -195,8 +193,12 @@ function SessionCard({
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-white font-medium">{ex?.name || 'Exercise'}</p>
                       <p className="text-xs text-[#cbd5e1] mt-0.5">
-                        {ex ? describeTarget(pe, ex.log_type) : `${pe.sets} sets`}
-                        {pe.rest_seconds ? ` · rest ${formatSeconds(pe.rest_seconds)}` : ''}
+                        {isHiit(session)
+                          ? (usesExerciseTargets(session.format) ? exerciseTarget(pe) : 'Max effort in each work interval')
+                          : <>
+                              {ex ? describeTarget(pe, ex.log_type) : `${pe.sets} sets`}
+                              {pe.rest_seconds ? ` · rest ${formatSeconds(pe.rest_seconds)}` : ''}
+                            </>}
                       </p>
                       {pe.note && <p className="text-xs text-[#94a3b8] mt-1 italic">{pe.note}</p>}
                     </div>

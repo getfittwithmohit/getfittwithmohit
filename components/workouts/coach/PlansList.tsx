@@ -38,7 +38,7 @@ export function PlansList() {
 
   if (loading) return <p className="text-sm text-[#94a3b8] text-center py-16">Loading plans…</p>
 
-  const templates = plans.filter((p) => !p.client_id)
+  const templates = plans.filter((p) => !p.client_id && p.kind !== 'session')
   const clientPlans = plans.filter((p) => p.client_id && (showArchived || p.status === 'active'))
 
   const Row = ({ p }: { p: PlanListItem }) => (

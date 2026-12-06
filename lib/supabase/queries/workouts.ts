@@ -126,12 +126,16 @@ export interface PlanListItem {
   start_date: string | null
   updated_at: string
   session_count: number
+  /** 'session' = a Session Library entry */
+  kind: 'plan' | 'session'
+  /** Session Library entries: the session's format, e.g. 'tabata' */
+  format: string | null
 }
 
 export async function getPlanList(): Promise<PlanListItem[]> {
   const { data, error } = await supabase
     .from('workout_plans')
-    .select('id, name, client_id, status, schedule_type, start_date, updated_at, client:clients(full_name), plan_sessions(id)')
+    .select('*, client:clients(full_name), plan_sessions(*)')
     .order('updated_at', { ascending: false })
   if (error) fail('Could not load plans', error)
   return (data || []).map((p) => {
@@ -146,6 +150,8 @@ export async function getPlanList(): Promise<PlanListItem[]> {
       start_date: p.start_date,
       updated_at: p.updated_at,
       session_count: (p.plan_sessions || []).length,
+      kind: p.kind === 'session' ? 'session' : 'plan',
+      format: (p.plan_sessions || [])[0]?.format ?? null,
     }
   })
 }
@@ -205,7 +211,11 @@ export async function addSession(planId: string, label: string, name: string, so
   return { ...data, plan_exercises: [] }
 }
 
-export async function updateSession(id: string, changes: Partial<Pick<PlanSession, 'label' | 'name' | 'weekday' | 'coach_note' | 'sort_order'>>) {
+export type SessionChanges = Partial<Pick<PlanSession,
+  'label' | 'name' | 'weekday' | 'coach_note' | 'sort_order' |
+  'format' | 'rounds' | 'work_seconds' | 'rest_seconds' | 'round_rest_seconds' | 'time_cap_seconds'>>
+
+export async function updateSession(id: string, changes: SessionChanges) {
   const { error } = await supabase.from('plan_sessions').update(changes).eq('id', id)
   if (error) fail('Could not save session', error)
 }
@@ -213,6 +223,57 @@ export async function updateSession(id: string, changes: Partial<Pick<PlanSessio
 export async function deleteSession(id: string) {
   const { error } = await supabase.from('plan_sessions').delete().eq('id', id)
   if (error) fail('Could not delete session', error)
+}
+
+// ── Session Library (supabase/workout_hiit.sql) ─────────────────────────────
+
+const needsHiitSql = (error: { message?: string } | null) =>
+  /gfm_copy_session|kind|format|schema cache/i.test(error?.message || '')
+    ? 'Run supabase/workout_hiit.sql in Supabase first.'
+    : null
+
+/** A new, empty Session Library entry with one session. Returns the plan id. */
+export async function createLibrarySession(name: string, changes: SessionChanges): Promise<string> {
+  const { data, error } = await supabase
+    .from('workout_plans')
+    .insert({ name: name.trim(), client_id: null, kind: 'session', sessions_per_week: 1 })
+    .select('id')
+    .single()
+  if (error || !data) fail(needsHiitSql(error) || 'Could not create the session', error)
+  const s = await addSession(data.id, 'A', name.trim(), 0)
+  if (Object.keys(changes).length) await updateSession(s.id, changes)
+  return data.id
+}
+
+/** Add a copy of a session (usually from the library) to the end of a plan. */
+export async function addSessionFromLibrary(sessionId: string, planId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('gfm_copy_session', { p_session_id: sessionId, p_plan_id: planId, p_name: null })
+  if (error || !data) fail(needsHiitSql(error) || 'Could not add the session', error)
+  return data as string
+}
+
+/** Save a copy of any session into the Session Library. Returns the new library plan id. */
+export async function saveSessionToLibrary(sessionId: string, name: string): Promise<string> {
+  const { data, error } = await supabase.rpc('gfm_copy_session', { p_session_id: sessionId, p_plan_id: null, p_name: name })
+  if (error || !data) fail(needsHiitSql(error) || 'Could not save to the library', error)
+  const { data: row, error: e2 } = await supabase.from('plan_sessions').select('plan_id').eq('id', data).single()
+  if (e2 || !row) fail('Saved, but could not open it', e2)
+  return row.plan_id as string
+}
+
+/** Every Session Library entry, with its one session and exercises. */
+export async function getLibrarySessions(): Promise<WorkoutPlan[]> {
+  const { data, error } = await supabase
+    .from('workout_plans')
+    .select(PLAN_SELECT)
+    .eq('kind', 'session')
+    .is('client_id', null)
+    .order('name')
+  if (error) {
+    if (needsHiitSql(error)) return []
+    fail('Could not load the session library', error)
+  }
+  return (data || []).map(normalisePlan)
 }
 
 export function defaultTargets(logType: LogType) {

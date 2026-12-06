@@ -34,6 +34,8 @@ import { istDate } from '@/lib/utils/istDate'
 import { beep, keepScreenAwake, unlockAudio } from '@/lib/utils/workoutDevice'
 import type { Feel, PlanExercise, PlanSession, WorkoutLog, WorkoutPlan, WorkoutSet } from '@/lib/types/workouts'
 import { OWN_SESSION_ID, loadOwnPicks, ownSession, storeOwnPicks } from '@/lib/workouts/ownWorkout'
+import { FORMATS, isHiit } from '@/lib/workouts/hiit'
+import { HiitPlayer } from '@/components/workouts/HiitPlayer'
 import { friendlyError } from '@/lib/utils/network'
 
 const CYAN = '#00D4E8'
@@ -421,8 +423,17 @@ export default function WorkoutPage() {
 
           <div className="grid grid-cols-3 gap-2 mt-3">
             <Stat value={formatSeconds(log.duration_seconds || elapsed)} label="duration" />
-            <Stat value={volume ? Math.round(volume).toLocaleString('en-IN') : '—'} label="kg lifted" />
-            <Stat value={change === null ? '—' : `${change >= 0 ? '+' : ''}${change}%`} label="vs last time" color={change !== null && change >= 0 ? '#22c55e' : undefined} />
+            {isHiit(session) ? (
+              <>
+                <Stat value={FORMATS[session.format].label} label="HIIT" />
+                <Stat value={String(session.plan_exercises.length)} label="exercises" />
+              </>
+            ) : (
+              <>
+                <Stat value={volume ? Math.round(volume).toLocaleString('en-IN') : '—'} label="kg lifted" />
+                <Stat value={change === null ? '—' : `${change >= 0 ? '+' : ''}${change}%`} label="vs last time" color={change !== null && change >= 0 ? '#22c55e' : undefined} />
+              </>
+            )}
           </div>
 
           {prs.length > 0 && (
@@ -477,6 +488,15 @@ export default function WorkoutPage() {
           <div className="flex-1" />
           <Link href="/home" className="h-[58px] rounded-[18px] flex items-center justify-center text-[17px] font-bold" style={{ background: CYAN, color: '#0a0f1a' }}>Done</Link>
         </div>
+      </Dark>
+    )
+  }
+
+  // HIIT: the guided timer replaces set-by-set logging
+  if (isHiit(session)) {
+    return (
+      <Dark>
+        <HiitPlayer session={session} finishing={finishing} error={error} onFinish={() => { finish() }} />
       </Dark>
     )
   }

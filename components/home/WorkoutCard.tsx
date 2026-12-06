@@ -8,6 +8,7 @@ import { addDaysIST, istDate, todayIST } from '@/lib/utils/istDate'
 import { confirmDialog, toast } from '@/lib/ui/feedback'
 import { friendlyError } from '@/lib/utils/network'
 import type { PlanSession, WorkoutLog, WorkoutPlan } from '@/lib/types/workouts'
+import { sessionMinutes } from '@/lib/workouts/hiit'
 
 const CYAN = '#00D4E8'
 const WEEKDAYS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -45,7 +46,7 @@ export function WorkoutCard({ clientId, onChange }: { clientId: string; onChange
 
   const session = state.kind === 'ready' ? state.session : state.kind === 'done_today' ? state.session : state.next
   const exerciseCount = session?.plan_exercises.length || 0
-  const minutes = session ? Math.max(10, Math.round(session.plan_exercises.reduce((m, pe) => m + pe.sets * ((pe.target_seconds || 45) + pe.rest_seconds), 0) / 60)) : 0
+  const minutes = session ? sessionMinutes(session) : 0
 
   // Today's "already did it" entry, if that's how today got done
   const markedToday = state.kind === 'done_today'

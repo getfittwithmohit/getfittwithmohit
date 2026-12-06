@@ -6,7 +6,8 @@ import { isoWeekday, todaysSession } from '@/lib/utils/workouts'
 import { addDaysIST, istDate, todayIST } from '@/lib/utils/istDate'
 import type { IconName } from '@/components/ui/Icon'
 import { photosDue } from '@/lib/photos/progressPhotos'
-import type { PlanSession, WorkoutLog, WorkoutPlan } from '@/lib/types/workouts'
+import type { WorkoutLog, WorkoutPlan } from '@/lib/types/workouts'
+import { FORMATS, isHiit, sessionMinutes } from '@/lib/workouts/hiit'
 import type { PlanDoc, PlanMeal } from '@/lib/nutrition/plan'
 import { nextOpenMeal, summarise, type MealTick } from '@/lib/nutrition/ticks'
 import { currentMealIndex, nowMinutes } from '@/lib/nutrition/meals'
@@ -47,8 +48,6 @@ export interface TodayData {
   highFive: string | null
 }
 
-const sessionMinutes = (s: PlanSession) =>
-  Math.max(10, Math.round(s.plan_exercises.reduce((m, pe) => m + pe.sets * ((pe.target_seconds || 45) + pe.rest_seconds), 0) / 60))
 
 const logDate = (l: WorkoutLog) => istDate(new Date(l.completed_at || l.started_at))
 
@@ -164,7 +163,7 @@ function workoutStep(plan: WorkoutPlan, logs: WorkoutLog[], today: string): Toda
   const base = { key: 'workout' as const, icon: 'dumbbell' as IconName, when: 'Workout' }
   if (state.kind === 'ready') {
     const s = state.session
-    return { ...base, title: s.name, meta: `${s.label} · ${s.plan_exercises.length} exercises · ~${sessionMinutes(s)} min`, doneNote: '', cta: 'Start workout', href: '/workout', done: false }
+    return { ...base, title: s.name, meta: `${s.label} · ${isHiit(s) ? `HIIT ${FORMATS[s.format].label}` : `${s.plan_exercises.length} exercises`} · ~${sessionMinutes(s)} min`, doneNote: '', cta: 'Start workout', href: '/workout', done: false }
   }
   if (state.kind === 'done_today') {
     return { ...base, title: state.session.name, meta: '', doneNote: state.next ? `Done · next up: ${state.next.name}` : 'Done · recover well', cta: '', href: '/workout/plan', done: true }
