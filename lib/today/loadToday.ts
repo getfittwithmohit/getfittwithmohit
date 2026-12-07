@@ -1,11 +1,13 @@
 import { supabase } from '@/lib/supabase/client'
 import { getActivePlan, getLogs } from '@/lib/supabase/queries/workouts'
 import { getTodayIdea } from '@/lib/supabase/queries/peakIdeas'
-import { getClientXp, getDailyCheckins } from '@/lib/supabase/queries/dailyCheckin'
+import { getClientXp } from '@/lib/supabase/queries/dailyCheckin'
+import { checkinStreak, STREAK_LOOKBACK_DAYS } from '@/lib/checkin/streak'
 import { isoWeekday, todaysSession } from '@/lib/utils/workouts'
 import { addDaysIST, istDate, todayIST } from '@/lib/utils/istDate'
 import type { IconName } from '@/components/ui/Icon'
 import { photosDue } from '@/lib/photos/progressPhotos'
+import { shouldSuggestInstall } from '@/lib/ui/install'
 import type { WorkoutLog, WorkoutPlan } from '@/lib/types/workouts'
 import { FORMATS, isHiit, sessionMinutes } from '@/lib/workouts/hiit'
 import type { PlanDoc, PlanMeal } from '@/lib/nutrition/plan'
@@ -57,15 +59,13 @@ const settle = async <T,>(p: Promise<T>): Promise<T | null> => {
 
 export async function loadToday(client: { id: string; current_week: number; phase?: string }): Promise<TodayData> {
   const today = todayIST()
-  const yesterday = addDaysIST(today, -1)
 
-  const [ritualRow, streakRow, idea, plan, logs, checkins, xp, meals, setup, eat] = await Promise.all([
+  const [ritualRow, idea, plan, logs, checkins, xp, meals, setup, eat] = await Promise.all([
     settle(Promise.resolve(supabase.from('daily_rituals').select('completed_at').eq('client_id', client.id).eq('date', today).maybeSingle()).then((r) => r.data)),
-    settle(Promise.resolve(supabase.from('ritual_streaks').select('current_streak, last_completed_date').eq('client_id', client.id).maybeSingle()).then((r) => r.data)),
     settle(getTodayIdea(client.id)),
     settle(getActivePlan(client.id)),
     settle(getLogs(client.id, 40)),
-    settle(getDailyCheckins(client.id, today)),
+    settle(getCheckinDays(client.id, today)),
     settle(getClientXp(client.id)),
     settle(fetch('/api/plate/today').then((r) => (r.ok ? r.json() : null)) as Promise<{ meals: { calories: number | null }[] } | null>),
     settle(loadSetupItems(client)),
@@ -119,7 +119,7 @@ export async function loadToday(client: { id: string; current_week: number; phas
     done: !!checkins?.some((c) => c.checkin_date === today),
   })
 
-  const streak = streakRow && streakRow.last_completed_date >= yesterday ? streakRow.current_streak || 0 : 0
+  const streak = checkins ? checkinStreak(checkins, today) : 0
   const xpToday = (xp || []).filter((e) => e.event_date === today).reduce((s, e) => s + e.points, 0)
   const recentFive = (logs || []).find((l) => l.status === 'completed' && l.coach_high_five && logDate(l) >= addDaysIST(today, -3))
 
@@ -130,6 +130,17 @@ export async function loadToday(client: { id: string; current_week: number; phas
     xpToday,
     highFive: recentFive ? recentFive.session_name : null,
   }
+}
+
+// Just the dates of recent daily check-ins: enough for "done today" and the streak.
+export async function getCheckinDays(clientId: string, today: string) {
+  const { data, error } = await supabase
+    .from('daily_checkins')
+    .select('checkin_date, submitted_at')
+    .eq('client_id', clientId)
+    .gte('checkin_date', addDaysIST(today, -STREAK_LOOKBACK_DAYS))
+  if (error) throw new Error(`Could not load check-ins: ${error.message}`)
+  return (data || []) as { checkin_date: string; submitted_at: string }[]
 }
 
 // The client's plan + today's ticks, for the "Next meal" step. Null without a plan.
@@ -190,6 +201,7 @@ export async function loadSetupItems(client: { id: string; current_week: number;
   ])
 
   const items: SetupItem[] = []
+  if (shouldSuggestInstall()) items.push({ key: 'install', icon: 'rocket', title: 'Put GFM 1:1 on your Home Screen', subtitle: 'Opens like an app · 1 minute', href: '/me/guide' })
   if (!weekly.data) items.push({ key: 'weekly', icon: 'clipboard', title: `Week ${client.current_week} check-in`, subtitle: 'About 10 minutes · weight, measurements', href: '/checkin', badge: weekday === 7 ? 'Due today' : 'Due Sun' })
   const sets = (photoWeeks.data || []).map((r) => ({ week: r.week_number ?? 1 }))
   if (!photoWeeks.error && photosDue(sets, client.current_week, client.phase || '')) {

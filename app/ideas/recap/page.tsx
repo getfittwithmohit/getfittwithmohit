@@ -9,6 +9,7 @@ import type { ClientIdea } from '@/lib/types/peakIdeas'
 import { PEAK, topicColor } from '@/lib/constants/peakIdeas'
 import { addDaysIST, todayIST } from '@/lib/utils/istDate'
 import { ErrorNote, Icon, IconButton, LoadingScreen, PeakShell, shareCard } from '@/components/peak/ui'
+import { LibraryTabs } from '@/components/peak/LibraryTabs'
 
 export default function RecapPage() {
   const { checking } = useAuthGuard()
@@ -52,6 +53,7 @@ export default function RecapPage() {
   return (
     <PeakShell>
       <div className="px-5 pt-5"><IconButton label="Back to PEAK Ideas" href="/ideas">{Icon.back}</IconButton></div>
+      <LibraryTabs active="/ideas/recap" />
       <header className="px-6 pt-5 flex flex-col gap-1.5">
         <p className="text-xs tracking-[0.16em] uppercase font-semibold" style={{ color: PEAK.muted }}>Your week in ideas</p>
         <h1 className="text-[30px] font-bold leading-[1.15]">{headline}</h1>

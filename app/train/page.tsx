@@ -16,15 +16,14 @@ import type { WorkoutLog, WorkoutPlan } from '@/lib/types/workouts'
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const logDate = (l: WorkoutLog) => istDate(new Date(l.completed_at || l.started_at))
 
-// Train tab: this week at a glance, today's session, the whole plan, nutrition.
+// Train tab: this week at a glance, today's session, the whole plan.
 export default function TrainPage() {
   const { checking } = useAuthGuard()
   const { client, loading } = useClient()
-  type TrainCache = { plan?: WorkoutPlan | null; logs?: WorkoutLog[]; plate?: { meals: number; kcal: number } | null }
+  type TrainCache = { plan?: WorkoutPlan | null; logs?: WorkoutLog[] }
   const cached = getCached<TrainCache>('train')
   const [plan, setPlan] = useState<WorkoutPlan | null | undefined>(cached?.plan)
   const [logs, setLogs] = useState<WorkoutLog[]>(cached?.logs ?? [])
-  const [plate, setPlate] = useState<{ meals: number; kcal: number } | null>(cached?.plate ?? null)
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
@@ -37,15 +36,6 @@ export default function TrainPage() {
         setCached<TrainCache>('train', { ...getCached<TrainCache>('train'), plan: p, logs: l })
       })
       .catch(() => { if (!cancelled) setPlan(null) })
-    fetch('/api/plate/today')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (cancelled || !j) return
-        const pl = { meals: (j.meals || []).length, kcal: Math.round(j.totals?.calories || 0) }
-        setPlate(pl)
-        setCached<TrainCache>('train', { ...getCached<TrainCache>('train'), plate: pl })
-      })
-      .catch(() => {})
     return () => { cancelled = true }
   }, [checking, loading, client, tick])
 
@@ -143,18 +133,6 @@ export default function TrainPage() {
           </Group>
         </>
       )}
-
-      <SectionTitle>Nutrition</SectionTitle>
-      <Group>
-        <Row
-          icon="camera"
-          tint="amber"
-          title="PEAK Plate"
-          subtitle={plate && plate.meals ? `${plate.meals} meal${plate.meals === 1 ? '' : 's'} today · ${plate.kcal} kcal` : 'Snap a meal · calories, macros, swaps'}
-          href="/plate"
-          last
-        />
-      </Group>
     </Screen>
   )
 }

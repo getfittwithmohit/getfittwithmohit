@@ -1,6 +1,6 @@
 'use client'
 
-import { toast } from '@/lib/ui/feedback'
+import { confirmDialog, toast } from '@/lib/ui/feedback'
 import { useState } from 'react'
 import { useOnboardingStore } from '@/store/onboardingStore'
 import { FormShell } from '@/components/layout/FormShell'
@@ -65,6 +65,25 @@ useEffect(() => {
 
   const [bloodWorkFile, setBloodWorkFile] = useState<File | null>(null)
   const [bloodWorkStatus, setBloodWorkStatus] = useState<string>('')
+
+  // Answers are saved on this device as they go. Someone coming back halfway
+  // through is told so, and can start again from the beginning.
+  // (Read once on first render; the form itself only shows after the auth
+  // check, so server and browser render the same loader first.)
+  const [resumedAt, setResumedAt] = useState<number | null>(() => {
+    if (typeof window === 'undefined') return null
+    const step = useOnboardingStore.getState().currentStep
+    return step > 1 ? step : null
+  })
+
+  const startOver = async () => {
+    if (!(await confirmDialog('Start onboarding again from the beginning? Your answers so far will be cleared.', { confirmLabel: 'Start over', destructive: true }))) return
+    reset()
+    setSelectedPhotos({ front: null, side: null, back: null })
+    setBloodWorkFile(null)
+    setResumedAt(null)
+    window.scrollTo(0, 0)
+  }
 
   if (checking) return <PageLoader />
   const next = () => {
@@ -181,6 +200,16 @@ useEffect(() => {
       topRight={<button onClick={signOut} className="text-[15px] min-h-11 px-1" style={{ color: '#64748b' }}>Sign out</button>}
       stepKey={currentStep}
     >
+        {resumedAt !== null && currentStep > 1 && (
+          <div className="rounded-2xl px-4 py-3 flex items-center gap-3" style={{ background: '#E6F7F9' }}>
+            <span className="flex-1 text-[15px]" style={{ color: '#0f172a' }}>
+              Welcome back — you’re on section {currentStep} of 11. Your earlier answers are saved.
+            </span>
+            <button type="button" onClick={startOver} className="min-h-11 px-2 text-[15px] font-semibold whitespace-nowrap" style={{ color: '#007A8A' }}>
+              Start over
+            </button>
+          </div>
+        )}
 
         {currentStep === 1 && (
           <Step01Personal onNext={next} />

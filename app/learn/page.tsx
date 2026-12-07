@@ -78,9 +78,7 @@ export default function LearnPage() {
       <SectionTitle>Library</SectionTitle>
       <Group>
         <Row icon="headphones" title="Audio library" subtitle="Audiobooks, talks, meditations" href="/audios" />
-        <Row icon="bookmark" title="Saved ideas" subtitle="Your stash of PEAK Ideas" href="/ideas/stash" />
-        <Row icon="book" title="Book ideas" subtitle="Big ideas from great books" href="/ideas/books" />
-        <Row icon="refresh" title="Weekly recap" subtitle="Your ideas and promises this week" href="/ideas/recap" last />
+        <Row icon="bookmark" title="PEAK Ideas library" subtitle="Saved ideas · Books · Your week" href="/ideas/stash" last />
       </Group>
     </Screen>
   )

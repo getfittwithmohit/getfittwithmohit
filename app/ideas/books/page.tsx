@@ -8,6 +8,7 @@ import { getBooks, getMyIdeas, openIdea, type Book } from '@/lib/supabase/querie
 import type { ClientIdea } from '@/lib/types/peakIdeas'
 import { PEAK, topicColor } from '@/lib/constants/peakIdeas'
 import { ErrorNote, Icon, IconButton, LoadingScreen, PeakShell } from '@/components/peak/ui'
+import { LibraryTabs } from '@/components/peak/LibraryTabs'
 
 export default function BooksPage() {
   const { checking } = useAuthGuard()
@@ -47,6 +48,7 @@ export default function BooksPage() {
   return (
     <PeakShell>
       <div className="px-5 pt-5"><IconButton label="Back to PEAK Ideas" href="/ideas">{Icon.back}</IconButton></div>
+      <LibraryTabs active="/ideas/books" />
       <header className="px-6 pt-4 flex flex-col gap-1">
         <p className="text-xs tracking-[0.16em] uppercase font-semibold" style={{ color: PEAK.muted }}>PEAK Ideas</p>
         <h1 className="text-[28px] font-bold">Books</h1>

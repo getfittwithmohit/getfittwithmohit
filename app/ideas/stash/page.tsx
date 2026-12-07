@@ -8,6 +8,7 @@ import { getMyIdeas } from '@/lib/supabase/queries/peakIdeas'
 import type { ClientIdea } from '@/lib/types/peakIdeas'
 import { PEAK, PEAK_TOPICS, TOPIC_LABEL, topicColor, type PeakTopic } from '@/lib/constants/peakIdeas'
 import { ErrorNote, Icon, IconButton, LoadingScreen, PeakShell } from '@/components/peak/ui'
+import { LibraryTabs } from '@/components/peak/LibraryTabs'
 
 export default function StashPage() {
   const { checking } = useAuthGuard()
@@ -45,6 +46,7 @@ export default function StashPage() {
   return (
     <PeakShell>
       <div className="px-5 pt-5"><IconButton label="Back to PEAK Ideas" href="/ideas">{Icon.back}</IconButton></div>
+      <LibraryTabs active="/ideas/stash" />
 
       <header className="px-6 pt-4 flex justify-between items-end">
         <div className="flex flex-col gap-1">
@@ -107,11 +109,6 @@ export default function StashPage() {
           </div>
         </>
       )}
-
-      <div className="flex-1" />
-      <div className="px-4 pb-6">
-        <Link href="/ideas/books" className="h-[52px] rounded-2xl flex items-center justify-center text-sm font-semibold" style={{ border: `1px solid ${PEAK.line}` }}>Browse books</Link>
-      </div>
     </PeakShell>
   )
 }
