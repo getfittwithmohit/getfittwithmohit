@@ -9,10 +9,28 @@ import { PageLoader } from '@/components/ui/PageLoader'
 import { supabase } from '@/lib/supabase/client'
 import { getCurrentClient } from '@/lib/supabase/queries/auth'
 import { todayIST } from '@/lib/utils/istDate'
+import { isoWeekday } from '@/lib/utils/workouts'
 import { go } from '@/lib/ui/navigate'
 import { Screen, T } from '@/components/ui/ios'
 
 const AUDIO_URL = process.env.NEXT_PUBLIC_STRANGEST_SECRET_URL || ''
+
+// Two ways to do the ritual:
+//   core — the 10-minute daily version: 5 minutes of The Strangest Secret
+//          (picking up where you stopped yesterday), goal card, affirmations,
+//          5 goals written fresh
+//   full — the whole talk and all 20 goals. The default on Sundays, and
+//          worth bonus XP (daily_rituals.full_ritual).
+type Mode = 'core' | 'full'
+const LISTEN_SECONDS = 300
+const POSITION_KEY = 'gfm-secret-position'
+
+function savedPosition(): number {
+  try { return Number(localStorage.getItem(POSITION_KEY)) || 0 } catch { return 0 }
+}
+function savePosition(sec: number) {
+  try { localStorage.setItem(POSITION_KEY, String(Math.floor(sec))) } catch {}
+}
 
 function formatTime(s: number) {
   const m = Math.floor(s / 60)
@@ -35,6 +53,10 @@ export default function RitualPage() {
   const [streakData, setStreakData] = useState<any>(null)
   const [finishing, setFinishing] = useState(false)
   const [finished, setFinished] = useState(false)
+  const [mode, setMode] = useState<Mode>(() => (isoWeekday(todayIST()) === 7 ? 'full' : 'core'))
+  const listenedRef = useRef(0) // seconds actually played this visit
+  const lastTimeRef = useRef<number | null>(null)
+  const [heardWhole, setHeardWhole] = useState(false) // played to the end this visit
 
   // Step: Strangest Secret
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -119,19 +141,47 @@ export default function RitualPage() {
     if (!audio) return
     const onTime = () => {
       setAudioTime(audio.currentTime)
-      if (audio.currentTime >= 300) setListenedEnough(true)
+      // Count real listening, not seeking: small forward steps only
+      const last = lastTimeRef.current
+      const delta = last === null ? 0 : audio.currentTime - last
+      if (delta > 0 && delta < 2) listenedRef.current += delta
+      lastTimeRef.current = audio.currentTime
+      if (listenedRef.current >= LISTEN_SECONDS) setListenedEnough(true)
+      savePosition(audio.currentTime)
     }
-    const onDuration = () => setAudioDuration(audio.duration)
-    const onEnded = () => { setIsPlaying(false); setListenedEnough(true) }
+    const onDuration = () => {
+      setAudioDuration(audio.duration)
+      // Daily core picks up where yesterday stopped
+      const pos = savedPosition()
+      if (pos > 0 && pos < audio.duration - 15 && audio.currentTime < 1 && mode === 'core') audio.currentTime = pos
+      lastTimeRef.current = audio.currentTime
+    }
+    const onSeeked = () => { lastTimeRef.current = audio.currentTime }
+    const onEnded = () => { setIsPlaying(false); setListenedEnough(true); setHeardWhole(true); savePosition(0) }
     audio.addEventListener('timeupdate', onTime)
     audio.addEventListener('loadedmetadata', onDuration)
     audio.addEventListener('ended', onEnded)
+    audio.addEventListener('seeked', onSeeked)
     return () => {
+      audio.removeEventListener('seeked', onSeeked)
       audio.removeEventListener('timeupdate', onTime)
       audio.removeEventListener('loadedmetadata', onDuration)
       audio.removeEventListener('ended', onEnded)
     }
-  }, [loading])
+  }, [loading, mode])
+
+  // Switching mode before pressing play: full starts at the beginning,
+  // core at yesterday's spot
+  const switchMode = (next: Mode) => {
+    setMode(next)
+    const audio = audioRef.current
+    if (audio && audio.paused && audioDuration) {
+      const pos = savedPosition()
+      audio.currentTime = next === 'core' && pos < audioDuration - 15 ? pos : 0
+      setAudioTime(audio.currentTime)
+      lastTimeRef.current = audio.currentTime
+    }
+  }
 
   const toggleAudio = () => {
     const audio = audioRef.current
@@ -247,6 +297,8 @@ export default function RitualPage() {
             completedSteps.includes('affirmations') ? 3 : null,
             completedSteps.includes('write') ? 4 : null,
           ].filter(Boolean),
+          // Full ritual: talk played to the end, every step done, all 20 goals
+          full: mode === 'full' && heardWhole && completedSteps.length >= 4 && goals.filter((g) => g.trim()).length >= 20,
         }),
       })
       const data = await res.json()
@@ -292,11 +344,13 @@ export default function RitualPage() {
     )
   }
 
+  const core = mode === 'core'
+  const goalCount = core ? 5 : 20
   const ITEMS = [
-    { id: 'secret', icon: 'headphones' as IconName, label: 'The Strangest Secret', sub: 'Listen · Earl Nightingale · ~30 min' },
+    { id: 'secret', icon: 'headphones' as IconName, label: 'The Strangest Secret', sub: core ? '5 minutes · picks up where you stopped' : 'The whole talk · Earl Nightingale · ~30 min' },
     { id: 'goals', icon: 'target' as IconName, label: 'Goal Card', sub: 'Read your quarterly goals out loud' },
     { id: 'affirmations', icon: 'mic' as IconName, label: 'Affirmations', sub: 'Your voice, your identity' },
-    { id: 'write', icon: 'pen' as IconName, label: '20 Goals', sub: 'Write fresh · present tense' },
+    { id: 'write', icon: 'pen' as IconName, label: core ? 'Write 5 goals' : '20 Goals', sub: 'Write fresh · present tense' },
   ]
   const doneCount = completedSteps.filter((id) => ITEMS.some((it) => it.id === id)).length
   const allDone = doneCount === ITEMS.length
@@ -327,13 +381,33 @@ export default function RitualPage() {
           <p className="m-0 text-xs font-bold tracking-[0.12em] uppercase" style={{ color: T.cyan }}>{dayName} · Morning ritual</p>
           <p className="m-0 mt-0.5 text-white text-[22px] leading-tight font-bold">{greeting}, {firstName}.</p>
           <p className="m-0 mt-1 text-[15px] text-white/70">
-            {doneCount === 0 ? 'The world is quiet. This time is yours.' : allDone ? 'All done. Seal it below.' : `${remaining} to go · keep going.`}
+            {doneCount === 0 ? (core ? 'About 10 minutes. This time is yours.' : 'Sunday ritual. Take your time.') : allDone ? 'All done. Seal it below.' : `${remaining} to go · keep going.`}
           </p>
           {streakData?.current_streak > 0 && (
             <p className="m-0 mt-1.5 text-sm text-white/70 flex items-center gap-1.5"><span style={{ color: '#F59E0B' }}><Icon name="flame" size={16} /></span>{streakData.current_streak} day streak</p>
           )}
         </div>
       </div>
+
+      {/* Daily core or the full ritual */}
+      <div className="grid grid-cols-2 gap-1 p-1 rounded-xl" style={{ background: '#E4E8EE' }} role="tablist" aria-label="Ritual length">
+        {([
+          ['core', 'Daily core · 10 min'],
+          ['full', 'Full ritual · Sunday'],
+        ] as [Mode, string][]).map(([m, label]) => (
+          <button
+            key={m}
+            role="tab"
+            aria-selected={mode === m}
+            onClick={() => switchMode(m)}
+            className="min-h-10 rounded-lg text-[15px] font-semibold transition-all"
+            style={mode === m ? { background: '#fff', color: T.ink, boxShadow: '0 1px 2px rgba(0,0,0,0.08)' } : { color: T.ter }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {!core && <p className="m-0 -mt-1 px-1 text-sm" style={{ color: T.ter }}>Listen to the end and write all 20 goals for a +10 XP bonus.</p>}
 
       {/* Steps */}
       <div className="flex flex-col gap-2.5">
@@ -392,7 +466,7 @@ export default function RitualPage() {
                         </div>
                       </div>
                       <p className="m-0 text-sm text-center" style={{ color: listenedEnough ? '#15803D' : T.ter }}>
-                        {listenedEnough ? '✓ Ready to mark complete' : 'Listen for at least 5 minutes to mark complete'}
+                        {listenedEnough ? '✓ Ready to mark complete' : core ? 'Listen for 5 minutes to mark complete. Tomorrow you carry on from here.' : 'Listen for at least 5 minutes to mark complete'}
                       </p>
                       <div className="flex gap-2">
                         <button onClick={() => markDone('secret')} disabled={!listenedEnough} className={primary} style={primaryStyle}>Mark complete</button>
@@ -508,6 +582,7 @@ export default function RitualPage() {
                   {item.id === 'write' && (
                     <div className="flex flex-col gap-3">
                       <p className="m-0 text-[15px] leading-relaxed" style={{ color: T.sec }}>Don’t look at yesterday’s list. Write fresh, in the present tense — as if already achieved.</p>
+                      {!core && (
                       <div className="grid grid-cols-2 gap-1 p-1 rounded-xl" style={{ background: '#EEF2F6' }} role="tablist">
                         {[1, 2].map((pg) => (
                           <button key={pg} role="tab" aria-selected={goalsPage === pg} onClick={() => setGoalsPage(pg)}
@@ -517,9 +592,10 @@ export default function RitualPage() {
                           </button>
                         ))}
                       </div>
+                      )}
                       <div className="flex flex-col gap-2">
-                        {Array.from({ length: 10 }).map((_, i) => {
-                          const idx = goalsPage === 1 ? i : i + 10
+                        {Array.from({ length: Math.min(goalCount, 10) }).map((_, i) => {
+                          const idx = core || goalsPage === 1 ? i : i + 10
                           return (
                             <label key={idx} className="flex items-center gap-2.5">
                               <span className="text-sm font-bold w-6 text-right flex-shrink-0" style={{ color: T.teal }}>{idx + 1}</span>

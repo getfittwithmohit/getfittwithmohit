@@ -104,16 +104,13 @@ export default function MePage() {
       <Group>
         <Row icon="clipboard" title="Weekly check-in" subtitle="Weight, measurements, how the week went" href="/checkin" trailing={weeklyDue ? <Badge>{weeklyDue}</Badge> : undefined} />
         <Row icon="camera" title="Progress photos" subtitle="Before → now, every 4 weeks" href="/me/photos" trailing={photosDue ? <Badge>Due</Badge> : undefined} />
-        <Row icon="chart" title="My progress" subtitle="Weight, waist and streak charts" href="/home/progress" />
-        <Row icon="file" title="Transformation report" subtitle="Your 7-section report" href="/home/report" last />
+        <Row icon="chart" title="My transformation" subtitle="Before → now, charts, report, blueprint" href="/me/transformation" last />
       </Group>
       {client && <ReviewCallCard client={client} compact />}
 
-      <SectionTitle>Who I’m becoming</SectionTitle>
+      <SectionTitle>Identity</SectionTitle>
       <Group>
-        <Row icon="pen" tint="violet" title="My pledge" subtitle="Read it morning and night" href="/pledge" />
-        <Row icon="target" tint="violet" title="Identity" subtitle="Your why, values and vision" href="/identity" />
-        <Row icon="activity" tint="violet" title="Fitness assessment" subtitle="Your fitness baseline" href="/assessment" last />
+        <Row icon="target" tint="violet" title="Who I’m becoming" subtitle="Your identity, why, values and pledge" href="/me/becoming" last />
       </Group>
 
       <SectionTitle>Community</SectionTitle>

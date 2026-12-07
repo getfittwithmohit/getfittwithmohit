@@ -1,7 +1,8 @@
 'use client'
 
 import { toast } from '@/lib/ui/feedback'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { go } from '@/lib/ui/navigate'
 import { useIdentityStore } from '@/store/identityStore'
 import { FormShell } from '@/components/layout/FormShell'
 import { NavButtons } from '@/components/ui/NavButtons'
@@ -44,8 +45,29 @@ export default function IdentityPage() {
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [coachNotes, setCoachNotes] = useState('')
+  const [hasCard, setHasCard] = useState<boolean | null>(null)
 
-  if (checking) return <PageLoader />
+  // A client who already has an identity card sees it on "Who I'm becoming"
+  // instead of filling the form again (which would save a second card)
+  useEffect(() => {
+    if (checking) return
+    let cancelled = false
+    ;(async () => {
+      const { data: { user } } = await supabase.auth.getUser()
+      const { data: client } = user
+        ? await supabase.from('clients').select('id').eq('auth_user_id', user.id).maybeSingle()
+        : { data: null }
+      const { data: card } = client
+        ? await supabase.from('identity_cards').select('id').eq('client_id', client.id).limit(1)
+        : { data: [] }
+      if (cancelled) return
+      if (card?.length) go('/me/becoming', { replace: true })
+      else setHasCard(false)
+    })().catch(() => { if (!cancelled) setHasCard(false) })
+    return () => { cancelled = true }
+  }, [checking])
+
+  if (checking || hasCard === null) return <PageLoader />
 
   const next = () => {
     if (currentStep === TOTAL_STEPS) {
@@ -80,7 +102,8 @@ if (user) {
   clientId = client?.id || null
 }
 
-await supabase.from('identity_cards').insert({
+if (!clientId) throw new Error('No client profile found')
+const { error: insertError } = await supabase.from('identity_cards').insert({
   client_id: clientId,
   surface_goal: data.surface_goal,
   deep_why: data.deep_why,
@@ -93,6 +116,7 @@ await supabase.from('identity_cards').insert({
   personal_commitment: data.personal_commitment,
   coach_notes: coachNotes,
 })
+if (insertError) throw insertError
       reset()
       setSubmitted(true)
     } catch (error) {

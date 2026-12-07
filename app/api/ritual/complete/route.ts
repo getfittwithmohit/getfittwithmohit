@@ -11,7 +11,7 @@ const supabaseAdmin = createClient(
 
 export async function POST(req: NextRequest) {
   try {
-    const { clientId, steps } = await req.json()
+    const { clientId, steps, full } = await req.json()
     if (!clientId) {
       return NextResponse.json({ error: 'Missing clientId' }, { status: 400 })
     }
@@ -20,8 +20,10 @@ export async function POST(req: NextRequest) {
     // India calendar day — a ritual done at 1 AM belongs to that day, not the previous UTC day
     const today = todayIST()
 
-    // Save today's ritual
-    await supabaseAdmin.from('daily_rituals').upsert({
+    // Save today's ritual. full_ritual (whole talk + all 20 goals) earns
+    // bonus XP; before supabase/phase4_full_ritual.sql adds the column, the
+    // ritual is saved without it.
+    const row = {
       client_id: clientId,
       date: today,
       strangest_secret_done: steps.includes(1),
@@ -29,8 +31,16 @@ export async function POST(req: NextRequest) {
       affirmations_done: steps.includes(3),
       goals_done: steps.includes(4),
       codex_done: steps.includes(5),
+      full_ritual: full === true,
       completed_at: new Date().toISOString(),
-    }, { onConflict: 'client_id,date' })
+    }
+    let { error: saveError } = await supabaseAdmin.from('daily_rituals').upsert(row, { onConflict: 'client_id,date' })
+    if (saveError && /full_ritual/.test(saveError.message)) {
+      const { full_ritual: _full, ...rest } = row
+      void _full
+      ;({ error: saveError } = await supabaseAdmin.from('daily_rituals').upsert(rest, { onConflict: 'client_id,date' }))
+    }
+    if (saveError) throw saveError
 
     // Calculate streak
     const yesterdayStr = addDaysIST(today, -1)

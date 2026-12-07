@@ -84,7 +84,7 @@ export async function loadToday(client: { id: string; current_week: number; phas
   steps.push({
     key: 'ritual', icon: 'sunrise', when: 'Morning',
     title: 'Morning ritual',
-    meta: 'Strangest Secret · Goals · Affirmations',
+    meta: isoWeekday(today) === 7 ? 'Full ritual · Sunday · the whole talk' : 'Daily core · about 10 minutes',
     doneNote: 'Done this morning',
     cta: 'Begin ritual', href: '/ritual',
     done: !!ritualRow?.completed_at,
@@ -208,7 +208,7 @@ export async function loadSetupItems(client: { id: string; current_week: number;
 
   const [pledge, identity, weekly, photoWeeks] = await Promise.all([
     supabase.from('commitment_pledges').select('id').eq('client_id', client.id).maybeSingle(),
-    supabase.from('identity_cards').select('id').eq('client_id', client.id).maybeSingle(),
+    supabase.from('identity_cards').select('id').eq('client_id', client.id).limit(1),
     checkinWindow && client.current_week
       ? supabase.from('weekly_checkins').select('id').eq('client_id', client.id).eq('week_number', client.current_week).maybeSingle()
       : Promise.resolve({ data: { id: 'n/a' } }),
@@ -226,6 +226,6 @@ export async function loadSetupItems(client: { id: string; current_week: number;
     items.push({ key: 'photos', icon: 'camera', title: 'Progress photos', subtitle: 'Front, side, back · 2 minutes', href: '/me/photos', badge: 'Due' })
   }
   if (!pledge.data) items.push({ key: 'pledge', icon: 'pen', title: 'Sign your pledge', subtitle: 'Your promise to yourself', href: '/pledge' })
-  if (!identity.data) items.push({ key: 'identity', icon: 'target', title: 'Purpose & identity', subtitle: 'Your why, values and vision', href: '/identity' })
+  if (!identity.data?.length) items.push({ key: 'identity', icon: 'target', title: 'Purpose & identity', subtitle: 'Your why, values and vision', href: '/identity' })
   return items
 }

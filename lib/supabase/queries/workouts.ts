@@ -396,9 +396,10 @@ export async function getIdentityStatement(clientId: string): Promise<string | n
     .from('identity_cards')
     .select('identity_statement')
     .eq('client_id', clientId)
-    .maybeSingle()
+    .order('created_at', { ascending: true })
+    .limit(1)
   if (error) return null // the identity moment is a nice-to-have; never block a workout on it
-  return data?.identity_statement?.trim() || null
+  return data?.[0]?.identity_statement?.trim() || null
 }
 
 /** Continue today's unfinished workout of this session, or start a new one. */
