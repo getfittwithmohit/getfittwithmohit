@@ -16,11 +16,12 @@ const DAY: { icon: IconName; when: string; title: string; text: string }[] = [
   { icon: 'sunrise', when: 'Morning', title: 'Morning ritual', text: 'The 10-minute daily core: 5 minutes of The Strangest Secret, goal card, affirmations in your voice, 5 goals written fresh. On Sunday, the full ritual.' },
   { icon: 'bulb', when: 'Morning', title: 'Today’s PEAK Idea', text: 'One idea, one small promise. Keep it and tap “Done” later.' },
   { icon: 'dumbbell', when: 'Your workout time', title: 'Train', text: 'Open Today and tap Start workout. Log every set — it’s how your coach sees your progress.' },
-  { icon: 'plate', when: 'After each meal', title: 'Eat', text: 'Tick the meal you ate — one tap. Eating out? Snap it with PEAK Plate.' },
+  { icon: 'plate', when: 'After each meal', title: 'Eat', text: 'Tick the meal you ate — one tap. At a restaurant? Eat → Eating out: snap the menu and get your best order.' },
   { icon: 'moon', when: 'Before bed', title: 'Daily check-in', text: 'Steps, sleep, energy, water — the rest is filled in from the app. Add one win from your day. This keeps your streak alive.' },
 ]
 
 const WEEK: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'sparkle', title: 'Your week in review · Sunday', text: 'A quick swipe through your week: workouts, protein days, wins and rank. It appears on Today.' },
   { icon: 'clipboard', title: 'Weekly check-in · Sunday', text: 'Weight and measurements, how the week went. Most answers are already filled from your daily check-ins.' },
   { icon: 'calendar', title: 'Review call with Coach Mohit', text: 'Book it from Today or Me after your weekly check-in.' },
   { icon: 'camera', title: 'Progress photos · every 4 weeks', text: 'Front, side, back. The app reminds you when they’re due.' },

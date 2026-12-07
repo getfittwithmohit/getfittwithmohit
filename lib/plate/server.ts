@@ -125,7 +125,7 @@ const MODEL = process.env.PEAK_PLATE_MODEL || 'claude-sonnet-5-5'
 // matches this schema (every object needs additionalProperties: false).
 const NUM = { type: 'number' }
 const STR = { type: 'string' }
-const obj = (properties: Record<string, unknown>) => ({
+export const obj = (properties: Record<string, unknown>) => ({
   type: 'object',
   properties,
   required: Object.keys(properties),
@@ -152,8 +152,10 @@ const MEAL_SCHEMA = obj({
   confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
 })
 
-// One Claude call. Pass a JPEG/PNG data URL to include the photo.
-export async function askClaudeAboutMeal(prompt: string, imageDataUrl?: string): Promise<unknown> {
+// One Claude call. Pass a JPEG/PNG data URL to include the photo. The reply
+// matches `schema` (a meal analysis unless another schema is given, e.g. the
+// eating-out menu picks).
+export async function askClaudeAboutMeal(prompt: string, imageDataUrl?: string, schema: object = MEAL_SCHEMA): Promise<unknown> {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set in Vercel')
 
@@ -175,7 +177,7 @@ export async function askClaudeAboutMeal(prompt: string, imageDataUrl?: string):
     body: JSON.stringify({
       model: MODEL,
       max_tokens: 8000,
-      output_config: { format: { type: 'json_schema', schema: MEAL_SCHEMA } },
+      output_config: { format: { type: 'json_schema', schema } },
       messages: [{ role: 'user', content }],
     }),
   })

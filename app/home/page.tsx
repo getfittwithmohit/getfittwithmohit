@@ -15,6 +15,7 @@ import { PullToRefresh } from '@/components/ui/PullToRefresh'
 import { IdentityHeader } from '@/components/today/IdentityHeader'
 import { MinimumDay, MINIMUM_ITEMS, loadRoughDay, saveRoughDay, type RoughDay } from '@/components/today/MinimumDay'
 import { todayIST } from '@/lib/utils/istDate'
+import { recapDay, recapWeek } from '@/lib/today/recapWeek'
 
 function istParts() {
   const now = new Date()
@@ -127,6 +128,17 @@ function TodayList({ data, greeting, onSaver }: { data: TodayData; greeting: str
         slots={slots}
         xpToday={data.xpToday}
       />
+
+      {recapDay(today) && (
+        <Link href="/me/week" className="rounded-[22px] p-4 flex items-center gap-3 text-white" style={{ background: `linear-gradient(135deg, ${T.navy}, #2b3a6b)` }}>
+          <span className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(0,212,232,0.15)', color: T.cyan }}><Icon name="sparkle" size={22} /></span>
+          <span className="flex-1 min-w-0 flex flex-col">
+            <span className="text-base font-bold">Your {recapWeek(today).last ? 'last ' : ''}week in review</span>
+            <span className="text-sm text-[#CBD5E1]">Workouts, protein days, wins, rank</span>
+          </span>
+          <span style={{ color: T.cyan }}><Icon name="chevron" size={18} /></span>
+        </Link>
+      )}
 
       {data.comeback === 'due' && (
         <Card className="flex flex-col gap-1.5" >

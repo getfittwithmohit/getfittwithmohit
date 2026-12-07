@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { Icon } from '@/components/ui/Icon'
 import { friendlyError } from '@/lib/utils/network'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -309,6 +310,16 @@ export default function PeakPlatePage() {
                   : <>Your custom targets · <button onClick={() => setEditingTargets(true)} className="underline">edit</button></>}
               </p>
             )}
+
+            {/* At a restaurant: pick the order before it arrives */}
+            <Link href="/plate/menu" className="flex items-center gap-3 bg-[#1a1f3a] rounded-2xl px-4 py-3.5 mb-3">
+              <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-[#00D4E8]/15 text-[#00D4E8]"><Icon name="plate" size={22} /></span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-base font-semibold text-white">At a restaurant?</span>
+                <span className="block text-sm text-white/70">Snap the menu, get your best order</span>
+              </span>
+              <span className="text-[#00D4E8]"><Icon name="chevron" size={18} /></span>
+            </Link>
 
             {/* Scan */}
             <div className="bg-white border border-[#e2e8f0] rounded-2xl p-5">
