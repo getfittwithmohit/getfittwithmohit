@@ -5,6 +5,7 @@ import { FeedbackHost } from "@/lib/ui/feedback";
 import { TabBar } from "@/components/nav/TabBar";
 import { RouterBridge } from "@/components/nav/RouterBridge";
 import { FeelHost } from "@/components/nav/FeelHost";
+import { ClientGate } from "@/components/nav/ClientGate";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -50,7 +51,7 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        {children}
+        <ClientGate>{children}</ClientGate>
         <TabBar />
         <RouterBridge />
         <FeelHost />
