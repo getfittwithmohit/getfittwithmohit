@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase/client'
-import { getActivePlan, getLogs } from '@/lib/supabase/queries/workouts'
+import { getActivePlan, getIdentityStatement, getLogs } from '@/lib/supabase/queries/workouts'
 import { getTodayIdea } from '@/lib/supabase/queries/peakIdeas'
 import { getClientXp } from '@/lib/supabase/queries/dailyCheckin'
 import { checkinStreak, STREAK_LOOKBACK_DAYS } from '@/lib/checkin/streak'
@@ -47,6 +47,11 @@ export interface TodayData {
   setup: SetupItem[]
   streak: number
   xpToday: number
+  totalXp: number
+  identity: string | null // the client's own identity statement
+  // Never miss twice: 'due' = yesterday was missed and today isn't in yet,
+  // 'done' = checked in today after a missed day (comeback XP earned)
+  comeback: 'due' | 'done' | null
   highFive: string | null
 }
 
@@ -60,7 +65,7 @@ const settle = async <T,>(p: Promise<T>): Promise<T | null> => {
 export async function loadToday(client: { id: string; current_week: number; phase?: string }): Promise<TodayData> {
   const today = todayIST()
 
-  const [ritualRow, idea, plan, logs, checkins, xp, meals, setup, eat] = await Promise.all([
+  const [ritualRow, idea, plan, logs, checkins, xp, meals, setup, eat, identity] = await Promise.all([
     settle(Promise.resolve(supabase.from('daily_rituals').select('completed_at').eq('client_id', client.id).eq('date', today).maybeSingle()).then((r) => r.data)),
     settle(getTodayIdea(client.id)),
     settle(getActivePlan(client.id)),
@@ -70,6 +75,7 @@ export async function loadToday(client: { id: string; current_week: number; phas
     settle(fetch('/api/plate/today').then((r) => (r.ok ? r.json() : null)) as Promise<{ meals: { calories: number | null }[] } | null>),
     settle(loadSetupItems(client)),
     settle(loadEat(today)),
+    settle(getIdentityStatement(client.id)),
   ])
 
   const steps: TodayStep[] = []
@@ -121,6 +127,11 @@ export async function loadToday(client: { id: string; current_week: number; phas
 
   const streak = checkins ? checkinStreak(checkins, today) : 0
   const xpToday = (xp || []).filter((e) => e.event_date === today).reduce((s, e) => s + e.points, 0)
+  const totalXp = (xp || []).reduce((s, e) => s + e.points, 0)
+  const days = new Set((checkins || []).map((c) => c.checkin_date))
+  const yesterday = addDaysIST(today, -1)
+  const hadEarlier = (checkins || []).some((c) => c.checkin_date < yesterday)
+  const comeback = !checkins || days.has(yesterday) || !hadEarlier ? null : days.has(today) ? 'done' : 'due'
   const recentFive = (logs || []).find((l) => l.status === 'completed' && l.coach_high_five && logDate(l) >= addDaysIST(today, -3))
 
   return {
@@ -128,6 +139,9 @@ export async function loadToday(client: { id: string; current_week: number; phas
     setup: setup || [],
     streak,
     xpToday,
+    totalXp,
+    identity: identity || null,
+    comeback,
     highFive: recentFive ? recentFive.session_name : null,
   }
 }

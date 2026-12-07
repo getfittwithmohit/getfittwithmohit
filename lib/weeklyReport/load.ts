@@ -134,6 +134,10 @@ export async function loadWeeklyReports(period: ReportPeriod) {
       ),
       ritualMax: days.length * 3,
       supportRequests: counted.filter((r) => r.support_needed).length,
+      wins: [...counted]
+        .sort((x, y) => x.checkin_date.localeCompare(y.checkin_date))
+        .map((r) => (typeof r.daily_win === 'string' ? r.daily_win.trim() : ''))
+        .filter(Boolean),
       weeklyCheckinDone: inWeek.length > 0,
       weightKg: latest ? Number(latest.weight_kg) : null,
       weightChangeKg: weightChange,

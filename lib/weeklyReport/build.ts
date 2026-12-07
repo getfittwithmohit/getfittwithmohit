@@ -29,6 +29,7 @@ export interface WeeklyReport {
   ritualTicks: number
   ritualMax: number
   supportRequests: number
+  wins: string[] // "One win today" lines from the daily check-ins, oldest first
   weeklyCheckinDone: boolean
   weightKg: number | null
   weightChangeKg: number | null
@@ -139,6 +140,7 @@ export function whatsappText(r: WeeklyReport): string {
   return [
     `Hey ${r.firstName} 👋 Here's your weekly report (${rangeLabel(r.weekStart, r.weekEnd)}):`,
     stats,
+    ...(r.wins.length ? [`🏅 Your wins this week:\n${r.wins.slice(-3).map((w) => `• ${w}`).join('\n')}`] : []),
     ...messageParagraphs(r),
     `— Coach Mohit`,
   ].join('\n\n')
@@ -165,7 +167,10 @@ export function emailHtml(r: WeeklyReport): string {
       </tr>`
     )
     .join('')
-  const paras = messageParagraphs(r)
+  const wins = r.wins.length
+    ? `<p style="color:#0f172a;font-size:15px;line-height:1.6;margin:0 0 14px;"><b>🏅 Your wins this week</b><br>${r.wins.slice(-3).map((w) => `• ${esc(w)}`).join('<br>')}</p>`
+    : ''
+  const paras = wins + messageParagraphs(r)
     .map((p) => `<p style="color:#0f172a;font-size:15px;line-height:1.6;margin:0 0 14px;">${linkify(p)}</p>`)
     .join('')
   const cta =
