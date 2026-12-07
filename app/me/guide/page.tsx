@@ -17,7 +17,7 @@ const DAY: { icon: IconName; when: string; title: string; text: string }[] = [
   { icon: 'bulb', when: 'Morning', title: 'Today’s PEAK Idea', text: 'One idea, one small promise. Keep it and tap “Done” later.' },
   { icon: 'dumbbell', when: 'Your workout time', title: 'Train', text: 'Open Today and tap Start workout. Log every set — it’s how your coach sees your progress.' },
   { icon: 'plate', when: 'After each meal', title: 'Eat', text: 'Tick the meal you ate — one tap. Eating out? Snap it with PEAK Plate.' },
-  { icon: 'moon', when: 'Before bed', title: 'Daily check-in', text: 'How the day went — about a minute. This is what keeps your streak alive.' },
+  { icon: 'moon', when: 'Before bed', title: 'Daily check-in', text: 'Steps, sleep, energy, water — the rest is filled in from the app. Add one win from your day. This keeps your streak alive.' },
 ]
 
 const WEEK: { icon: IconName; title: string; text: string }[] = [
@@ -39,6 +39,7 @@ const XP: [string, string][] = [
   ['Progress photos', '+15'],
   ['Course lesson · Audio finished', '+5'],
   ['7-day streak · 30-day streak', '+25 · +100'],
+  ['Comeback check-in after a missed day', '+10'],
 ]
 
 export default function GuidePage() {
@@ -114,7 +115,7 @@ export default function GuidePage() {
         <span style={{ color: '#B45309' }}><Icon name="flame" size={22} /></span>
         <span className="flex flex-col gap-1">
           <span className="text-base font-semibold">Your streak = days you checked in</span>
-          <span className="text-[15px]" style={{ color: T.sec }}>Even on a bad day, check in honestly. Showing up is the habit. Missed one? Never miss twice.</span>
+          <span className="text-[15px]" style={{ color: T.sec }}>Even on a bad day, check in honestly. Showing up is the habit. Rough day? Tap <b>Do the minimum version</b> on Today. Missed one? Never miss twice — the comeback earns bonus XP.</span>
         </span>
       </Card>
 

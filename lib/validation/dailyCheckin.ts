@@ -19,6 +19,7 @@ export const dailyCheckinSchema = z
     gratitude_done: z.boolean(),
     support_needed: z.boolean(),
     support_message: note,
+    daily_win: note,
   })
   .refine((v) => v.workout_status === 'done' || !!v.workout_note?.trim(), {
     path: ['workout_note'],

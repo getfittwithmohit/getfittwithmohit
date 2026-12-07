@@ -42,6 +42,13 @@ async function mealTickScore(today: string): Promise<{ score: number; note: stri
   }
 }
 import { go } from '@/lib/ui/navigate'
+import { supabase } from '@/lib/supabase/client'
+import { checkinStreak } from '@/lib/checkin/streak'
+
+// Answers the app already knows (workout logged, meals ticked, ritual done)
+// are filled in and folded into one "Already counted" card, so a client who
+// uses the app fully only answers steps, sleep, energy and water.
+type AutoKey = 'workout' | 'nutrition' | 'rituals'
 
 type Draft = {
   workout_status: DailyCheckinInput['workout_status'] | null
@@ -58,6 +65,7 @@ type Draft = {
   gratitude_done: boolean
   support_needed: boolean | null
   support_message: string
+  daily_win: string
 }
 
 const EMPTY: Draft = {
@@ -75,6 +83,7 @@ const EMPTY: Draft = {
   gratitude_done: false,
   support_needed: null,
   support_message: '',
+  daily_win: '',
 }
 
 function fromSaved(c: DailyCheckin): Draft {
@@ -93,6 +102,7 @@ function fromSaved(c: DailyCheckin): Draft {
     gratitude_done: c.gratitude_done,
     support_needed: c.support_needed,
     support_message: c.support_message || '',
+    daily_win: c.daily_win || '',
   }
 }
 
@@ -118,18 +128,6 @@ function storeDraft(date: string, draft: Draft | null) {
   }
 }
 
-// Counts consecutive days with a check-in, ending today (or yesterday if
-// today isn't in yet — the streak is still alive until midnight).
-function currentStreak(dates: Set<string>, today: string): number {
-  let day = dates.has(today) ? today : addDaysIST(today, -1)
-  let streak = 0
-  while (dates.has(day)) {
-    streak++
-    day = addDaysIST(day, -1)
-  }
-  return streak
-}
-
 export default function DailyCheckinPage() {
   const { checking } = useAuthGuard()
   const { client, loading: clientLoading } = useClient()
@@ -148,6 +146,8 @@ export default function DailyCheckinPage() {
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [tickNote, setTickNote] = useState<string | null>(null)
+  const [auto, setAuto] = useState<Partial<Record<AutoKey, string>>>({})
+  const unfold = (k: AutoKey) => setAuto((a) => { const n = { ...a }; delete n[k]; return n })
   const [justSaved, setJustSaved] = useState<{ onTime: boolean; coachNotified: boolean | null } | null>(null)
 
   const byDate = useMemo(() => new Map(history.map((c) => [c.checkin_date, c])), [history])
@@ -159,11 +159,14 @@ export default function DailyCheckinPage() {
     async function load() {
       try {
         if (!client) throw new Error('We could not find your client profile. Please sign out and sign in again.')
-        const [rows, xpRows, workoutLogs, eaten] = await Promise.all([
+        const [rows, xpRows, workoutLogs, eaten, ritual] = await Promise.all([
           getDailyCheckins(client.id, addDaysIST(today, -60)),
           getClientXp(client.id),
           getLogs(client.id, 5).catch(() => []),
           mealTickScore(today),
+          Promise.resolve(
+            supabase.from('daily_rituals').select('goals_done, affirmations_done').eq('client_id', client.id).eq('date', today).maybeSingle()
+          ).then((r) => r.data as { goals_done: boolean | null; affirmations_done: boolean | null } | null).catch(() => null),
         ])
         setHistory(rows)
         setXp(xpRows)
@@ -179,11 +182,25 @@ export default function DailyCheckinPage() {
         } else if (todays) {
           setDraft(fromSaved(todays))
           setEditing(false)
-        } else if (trainedToday || eaten) {
+        } else {
           // Workout finished in the app → "done"; meals ticked in Eat → a
-          // suggested nutrition score the client can still change
-          setDraft({ ...EMPTY, workout_status: trainedToday ? 'done' : null, nutrition_score: eaten?.score ?? null })
+          // suggested nutrition score; ritual steps done → ticked. All
+          // folded into "Already counted", and each can still be changed.
+          const goals = !!ritual?.goals_done
+          const affs = !!ritual?.affirmations_done
+          setDraft({
+            ...EMPTY,
+            workout_status: trainedToday ? 'done' : null,
+            nutrition_score: eaten?.score ?? null,
+            goal_writing_done: goals,
+            affirmations_done: affs,
+          })
           if (eaten) setTickNote(eaten.note)
+          setAuto({
+            ...(trainedToday ? { workout: 'Done · logged in the app' } : {}),
+            ...(eaten ? { nutrition: `${eaten.score}/10 · from your meal ticks` } : {}),
+            ...(goals || affs ? { rituals: [goals && 'Goal writing', affs && 'Affirmations'].filter(Boolean).join(' · ') } : {}),
+          })
         }
       } catch (err) {
         setError(friendlyError(err))
@@ -199,6 +216,7 @@ export default function DailyCheckinPage() {
     setJustSaved(null)
     setFieldErrors({})
     setError(null)
+    setAuto({})
     const saved = byDate.get(next)
     const pending = loadDraft(next)
     setDraft(pending || (saved ? fromSaved(saved) : EMPTY))
@@ -232,6 +250,7 @@ export default function DailyCheckinPage() {
       gratitude_done: draft.gratitude_done,
       support_needed: draft.support_needed ?? false,
       support_message: draft.support_message,
+      daily_win: draft.daily_win,
     }
     const parsed = dailyCheckinSchema.safeParse(candidate)
     const errors: Record<string, string> = {}
@@ -277,7 +296,7 @@ export default function DailyCheckinPage() {
 
   if (checking || clientLoading || loading) return <PageLoader />
 
-  const streak = currentStreak(new Set(history.map((h) => h.checkin_date)), today)
+  const streak = checkinStreak(history, today)
   const xpForDate = xp.filter((e) => e.event_date === date)
   const xpTotal = xpForDate.reduce((sum, e) => sum + e.points, 0)
   const isToday = date === today
@@ -320,7 +339,7 @@ export default function DailyCheckinPage() {
           <p className="m-0 text-xs font-bold tracking-[0.12em] uppercase" style={{ color: T.cyan }}>Daily check-in</p>
           <p className="m-0 mt-0.5 text-white text-[22px] leading-tight font-bold">{formatDayLabel(date)}</p>
           <p className="m-0 mt-1 text-[15px] text-white/70">
-            {!showForm ? 'Checked in. Nice work.' : answered === 0 ? 'Two minutes. Be honest.' : answered === 8 ? 'All answered. Submit below.' : `${8 - answered} to go.`}
+            {!showForm ? 'Checked in. Nice work.' : answered === 0 ? 'One minute. Be honest.' : answered === 8 ? 'All answered. Submit below.' : `${8 - answered} to go.`}
           </p>
         </div>
         <div className="text-right flex-shrink-0">
@@ -419,6 +438,29 @@ export default function DailyCheckinPage() {
       {/* Form */}
       {showForm && (
         <>
+          {Object.keys(auto).length > 0 && (
+            <div className="bg-white rounded-2xl p-4">
+              <p className="m-0 mb-1 text-[13px] font-semibold uppercase tracking-wide" style={{ color: T.ter }}>Already counted from the app</p>
+              {([
+                ['workout', 'dumbbell', 'Workout'],
+                ['nutrition', 'leaf', 'Nutrition'],
+                ['rituals', 'sun', 'Rituals'],
+              ] as [AutoKey, IconName, string][]).filter(([k]) => auto[k]).map(([k, icon, label]) => (
+                <div key={k} className="flex items-center gap-3 min-h-[52px]" style={{ borderTop: `1px solid ${T.line}` }}>
+                  <span className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: '#DCFCE7', color: '#15803D' }}><Icon name={icon} size={18} /></span>
+                  <span className="flex-1 min-w-0 flex flex-col">
+                    <span className="text-[15px] font-semibold" style={{ color: T.ink }}>{label}</span>
+                    <span className="text-sm truncate" style={{ color: T.sec }}>{auto[k]}</span>
+                  </span>
+                  <button type="button" onClick={() => unfold(k)} className="min-h-11 px-2 text-[15px] font-semibold" style={{ color: T.teal }} aria-label={`Change ${label.toLowerCase()}`}>
+                    Change
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!auto.workout && (
           <Question n={1} icon="dumbbell" title="Workout done?" done={draft.workout_status !== null} error={fieldErrors.workout_status}>
             <Choice
               options={[
@@ -438,7 +480,9 @@ export default function DailyCheckinPage() {
               />
             )}
           </Question>
+          )}
 
+          {!auto.nutrition && (
           <Question n={2} icon="leaf" title="Nutrition adherence" hint="1 = off plan · 10 = spot on" done={draft.nutrition_score !== null} error={fieldErrors.nutrition_score}>
             <Scale value={draft.nutrition_score} onChange={(v) => { setTickNote(null); set('nutrition_score', v) }} />
             {tickNote && date === today && <p className="m-0 mt-2 text-sm" style={{ color: T.teal }}>{tickNote}</p>}
@@ -450,6 +494,7 @@ export default function DailyCheckinPage() {
               />
             )}
           </Question>
+          )}
 
           <Question n={3} icon="footprints" title="Steps" hint={`Target ${DAILY_TARGETS.steps.toLocaleString('en-IN')}`} done={draft.steps.trim() !== ''} error={fieldErrors.steps}>
             <input
@@ -494,6 +539,7 @@ export default function DailyCheckinPage() {
             />
           </Question>
 
+          {!auto.rituals && (
           <Question n={7} icon="sun" title="Rituals completed?" done={draft.goal_writing_done || draft.affirmations_done || draft.gratitude_done}>
             <div className="flex flex-col gap-2">
               <RitualTick icon="pen" label="Goal writing" checked={draft.goal_writing_done} onChange={(v) => set('goal_writing_done', v)} />
@@ -501,8 +547,21 @@ export default function DailyCheckinPage() {
               <RitualTick icon="heart" label="Gratitude practice" checked={draft.gratitude_done} onChange={(v) => set('gratitude_done', v)} />
             </div>
           </Question>
+          )}
 
-          <Question n={8} icon="chat" title="Need support?" done={draft.support_needed !== null} error={fieldErrors.support_needed}>
+          <Question n={8} icon="trophy" title="One win today" hint="Optional · big or small" done={draft.daily_win.trim() !== ''}>
+            <input
+              type="text"
+              placeholder="e.g. Chose dal over biryani at the office lunch"
+              value={draft.daily_win}
+              maxLength={500}
+              onChange={(e) => set('daily_win', e.target.value)}
+              className="w-full px-4 min-h-[50px] text-base rounded-xl focus:outline-none focus:ring-2"
+              style={{ background: '#F2F4F7', color: T.ink, ['--tw-ring-color' as string]: T.cyan }}
+            />
+          </Question>
+
+          <Question n={9} icon="chat" title="Need support?" done={draft.support_needed !== null} error={fieldErrors.support_needed}>
             <Choice
               options={[
                 { value: 'no', label: 'All good' },

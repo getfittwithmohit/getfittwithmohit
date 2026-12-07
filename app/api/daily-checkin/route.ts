@@ -86,13 +86,23 @@ export async function POST(req: NextRequest) {
       gratitude_done: answers.gratitude_done,
       support_needed: answers.support_needed,
       support_message: answers.support_needed ? answers.support_message?.trim() || null : null,
+      daily_win: answers.daily_win?.trim() || null,
       updated_at: new Date().toISOString(),
     }
 
-    const { data: saved, error: saveError } = existing
-      ? await supabaseAdmin.from('daily_checkins').update(row).eq('id', existing.id).select().single()
-      : await supabaseAdmin.from('daily_checkins').insert(row).select().single()
-    if (saveError) throw saveError
+    const write = (r: Partial<typeof row>) =>
+      existing
+        ? supabaseAdmin.from('daily_checkins').update(r).eq('id', existing.id).select().single()
+        : supabaseAdmin.from('daily_checkins').insert(r).select().single()
+    let { data: saved, error: saveError } = await write(row)
+    // Before supabase/phase2_win_comeback.sql is run there's no daily_win
+    // column: save everything else rather than lose the check-in
+    if (saveError && /daily_win/.test(saveError.message)) {
+      const { daily_win: _win, ...rest } = row
+      void _win
+      ;({ data: saved, error: saveError } = await write(rest))
+    }
+    if (saveError || !saved) throw saveError || new Error('Check-in not saved')
 
     // Email the coach when support is newly requested (or the request changed)
     let coachNotified: boolean | null = null

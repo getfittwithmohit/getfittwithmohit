@@ -12,6 +12,9 @@ import { ReviewCallCard } from '@/components/today/ReviewCallCard'
 import { loadToday, type TodayData, type TodayStep } from '@/lib/today/loadToday'
 import { getCached, setCached } from '@/lib/ui/cache'
 import { PullToRefresh } from '@/components/ui/PullToRefresh'
+import { IdentityHeader } from '@/components/today/IdentityHeader'
+import { MinimumDay, MINIMUM_ITEMS, loadRoughDay, saveRoughDay, type RoughDay } from '@/components/today/MinimumDay'
+import { todayIST } from '@/lib/utils/istDate'
 
 function istParts() {
   const now = new Date()
@@ -95,32 +98,56 @@ export default function TodayPage() {
 }
 
 function TodayList({ data, greeting, onSaver }: { data: TodayData; greeting: string; onSaver: () => void }) {
+  const today = todayIST()
+  const [rough, setRough] = useState<RoughDay>(() => (typeof window === 'undefined' ? { on: false, ticks: [] } : loadRoughDay(today)))
+  const updateRough = (next: RoughDay) => {
+    setRough(next)
+    saveRoughDay(today, next)
+  }
+
   const required = data.steps.filter((s) => !s.optional)
-  const doneCount = required.filter((s) => s.done).length
   const current = required.find((s) => !s.done) || null
   const allDone = required.length > 0 && !current
-  const pct = required.length ? Math.round((doneCount / required.length) * 100) : 0
+  const checkedIn = data.steps.some((s) => s.key === 'checkin' && s.done)
+
+  // Votes: every finished task today. On a minimum day the minimum list counts.
+  const votes = rough.on
+    ? rough.ticks.length + (checkedIn ? 1 : 0)
+    : data.steps.filter((s) => s.done && !(s.key === 'workout' && s.title === 'Rest day')).length
+  const slots = rough.on ? MINIMUM_ITEMS.length + 1 : Math.max(votes, data.steps.filter((s) => !(s.key === 'workout' && s.title === 'Rest day')).length)
 
   return (
     <>
-      <Card className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-base font-semibold">{greeting}</span>
-          {data.streak > 0 && (
-            <span className="flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap" style={{ color: '#B45309' }}>
-              <Icon name="flame" size={18} />{data.streak}-day streak
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="flex-1 h-2 rounded-full bg-[#E5E7EB] overflow-hidden" role="progressbar" aria-valuenow={doneCount} aria-valuemin={0} aria-valuemax={required.length} aria-label="Today’s progress">
-            <div className="h-2 rounded-full transition-all" style={{ width: `${pct}%`, background: T.cyan }} />
-          </div>
-          <span className="text-sm font-semibold whitespace-nowrap" style={{ color: T.sec }}>
-            {doneCount} of {required.length} done{data.xpToday ? ` · +${data.xpToday} XP` : ''}
+      <IdentityHeader
+        greeting={greeting}
+        streak={data.streak}
+        totalXp={data.totalXp ?? 0}
+        identity={data.identity ?? null}
+        votes={votes}
+        slots={slots}
+        xpToday={data.xpToday}
+      />
+
+      {data.comeback === 'due' && (
+        <Card className="flex flex-col gap-1.5" >
+          <span className="text-xs font-bold tracking-[0.12em] uppercase" style={{ color: '#B45309' }}>Never miss twice</span>
+          <span className="text-[17px] font-bold leading-snug">Yesterday slipped. Today is the day that counts.</span>
+          <span className="text-[15px]" style={{ color: T.sec }}>
+            Check in tonight for a +10 comeback bonus{!rough.on ? ' — and if today is tough, do the minimum version.' : '.'}
           </span>
-        </div>
-      </Card>
+          {!rough.on && (
+            <button type="button" onClick={() => updateRough({ on: true, ticks: rough.ticks })} className="self-start min-h-11 text-[15px] font-semibold" style={{ color: T.teal }}>
+              Make today a minimum day
+            </button>
+          )}
+        </Card>
+      )}
+      {data.comeback === 'done' && (
+        <Card className="flex items-center gap-3">
+          <span className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: '#DCFCE7', color: '#15803D' }}><Icon name="check" size={20} strokeWidth={2.6} /></span>
+          <span className="text-[15px] font-semibold">Comeback made. You never miss twice. +10 XP</span>
+        </Card>
+      )}
 
       {data.setup.length > 0 && (
         <>
@@ -143,15 +170,36 @@ function TodayList({ data, greeting, onSaver }: { data: TodayData; greeting: str
       )}
 
       <SectionTitle>Your day</SectionTitle>
-      {data.steps.map((s) =>
-        current && s.key === current.key ? (
-          <HeroStep key={s.key} step={s} onSaver={s.key === 'ritual' ? onSaver : undefined} />
-        ) : (
-          <StepRow key={s.key} step={s} />
-        )
+      {rough.on ? (
+        <MinimumDay
+          ticks={rough.ticks}
+          checkedIn={checkedIn}
+          onTick={(k) => updateRough({ on: true, ticks: rough.ticks.includes(k) ? rough.ticks.filter((t) => t !== k) : [...rough.ticks, k] })}
+          onExit={() => updateRough({ on: false, ticks: rough.ticks })}
+        />
+      ) : (
+        <>
+          {data.steps.map((s) =>
+            current && s.key === current.key ? (
+              <HeroStep key={s.key} step={s} onSaver={s.key === 'ritual' ? onSaver : undefined} />
+            ) : (
+              <StepRow key={s.key} step={s} />
+            )
+          )}
+          {!allDone && (
+            <button
+              type="button"
+              onClick={() => updateRough({ on: true, ticks: rough.ticks })}
+              className="self-center min-h-11 px-3 text-[15px] font-semibold"
+              style={{ color: T.teal }}
+            >
+              Rough day? Do the minimum version
+            </button>
+          )}
+        </>
       )}
 
-      {allDone && (
+      {!rough.on && allDone && (
         <div className="rounded-[22px] p-5 flex flex-col gap-2 text-white" style={{ background: T.navy }}>
           <span className="text-xs font-bold tracking-[0.12em] uppercase" style={{ color: T.cyan }}>Day complete</span>
           <span className="text-2xl font-extrabold leading-tight">Every box ticked. That’s who you’re becoming.</span>
