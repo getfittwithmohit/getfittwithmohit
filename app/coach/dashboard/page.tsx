@@ -1,6 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { NeedsYouPanel } from '@/components/dashboard/NeedsYouPanel'
+import type { ClientNeed } from '@/lib/coach/needsYou'
 import { RenewalsPanel } from '@/components/dashboard/RenewalsPanel'
 import { CallNotesInbox } from '@/components/dashboard/CallNotesInbox'
 import { UpcomingCallsPanel } from '@/components/dashboard/UpcomingCallsPanel'
@@ -37,11 +39,33 @@ export default function DashboardPage() {
 
   const { clients, loading, error, flagClient, saveNotes, setClientStatus } = useClients()
   const [selected, setSelected] = useState<ClientSummary | null>(null)
+  const [needs, setNeeds] = useState<{ today: string; needs: ClientNeed[] } | null>(null)
+
+  // Automatic risk score (lib/coach/needsYou.ts), refreshed after a manual flag
+  const loadNeeds = useCallback(() => {
+    fetch('/api/coach/needs-you')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j?.needs) setNeeds(j) })
+      .catch(() => {})
+  }, [])
+  useEffect(() => { if (!checking) loadNeeds() }, [checking, loadNeeds])
+
+  // The list and counts show the automatic tier; the detail panel keeps the
+  // coach's own flag, which feeds into the score
+  const tierBy = useMemo(() => new Map((needs?.needs || []).map((n) => [n.clientId, n.tier])), [needs])
+  const listClients = useMemo(
+    () => clients.map((c) => ({ ...c, risk_status: tierBy.get(c.id) ?? c.risk_status })),
+    [clients, tierBy]
+  )
+  const onFlag = async (id: string, risk: 'green' | 'amber' | 'red') => {
+    await flagClient(id, risk)
+    loadNeeds()
+  }
 
   if (checking) return <PageLoader />
 
   // Summary counts
-  const activeClients = clients.filter((c) => (c.status || 'active') === 'active')
+  const activeClients = listClients.filter((c) => (c.status || 'active') === 'active')
 
   const total = activeClients.length
   const onTrack = activeClients.filter((c) => c.risk_status === 'green').length
@@ -91,6 +115,11 @@ export default function DashboardPage() {
               <Icon name="alert" size={16} />{atRisk} at risk
             </span>
           )}
+        </div>
+
+        {/* Who needs you today — automatic risk + WhatsApp drafts */}
+        <div className={selected ? 'hidden md:block' : ''}>
+          <NeedsYouPanel needs={needs?.needs ?? null} today={needs?.today ?? null} />
         </div>
 
         {/* Tools */}
@@ -165,9 +194,9 @@ export default function DashboardPage() {
             </div>
             <div className="flex-1 min-h-0 flex flex-col">
             <ClientList
-              clients={clients}
+              clients={listClients}
               selectedId={selected?.id || null}
-              onSelect={(c) => { setSelected(c); window.scrollTo(0, 0) }}
+              onSelect={(c) => { setSelected(clients.find((x) => x.id === c.id) || c); window.scrollTo(0, 0) }}
               onStatusChange={setClientStatus}
             />
             </div>
@@ -190,7 +219,7 @@ export default function DashboardPage() {
             <div className="flex-1 min-h-0">
               <DetailPanel
                 client={selected}
-                onFlag={flagClient}
+                onFlag={onFlag}
                 onSaveNotes={saveNotes}
               />
             </div>
