@@ -6,6 +6,7 @@ import { PDFDocument, PDFFont, PDFName, PDFPage, PDFString, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import type { LogType, PlanExercise, PlanSession, WorkoutPlan } from '@/lib/types/workouts'
 import { describeTarget, formatSeconds, youtubeSearchUrl } from '@/lib/utils/workouts'
+import { FORMATS, describeFormat, exerciseTarget, isHiit, usesExerciseTargets } from '@/lib/workouts/hiit'
 
 export interface PlanPdfFonts {
   regular: ArrayBuffer | Uint8Array
@@ -179,7 +180,8 @@ export async function generatePlanPdf(input: PlanPdfInput): Promise<Uint8Array> 
 
   for (const s of sessions) {
     const exercises = [...s.plan_exercises].sort((a, b) => a.sort_order - b.sort_order)
-    const note = clean(s.coach_note)
+    const hiit = isHiit(s)
+    const note = [hiit ? `HIIT: ${clean(describeFormat(s))}. ${clean(FORMATS[s.format].short)}` : '', clean(s.coach_note)].filter(Boolean).join('  ')
     const noteLines = note ? wrap(note, regular, 9, W - 2 * M - 20) : []
     ensure(26 + 24 + noteLines.length * 12 + 44)
     sessionHeader(s, false, noteLines)
@@ -210,8 +212,12 @@ export async function generatePlanPdf(input: PlanPdfInput): Promise<Uint8Array> 
       page.drawLine({ start: { x: COL.ex, y: ry - 1.5 }, end: { x: COL.ex + lw, y: ry - 1.5 }, thickness: 0.5, color: TEAL })
       addLink(pdf, page, COL.ex - 2, ry - 4, lw + 4, 12, url)
 
-      text(clean(targetText(pe)), COL.target, y - 16, medium, 10.5)
-      text(restText(pe.rest_seconds), COL.rest, y - 16, regular, 10, SEC)
+      if (hiit) {
+        text(clean(usesExerciseTargets(s.format) ? exerciseTarget(pe) : `${s.work_seconds ?? FORMATS[s.format].defaults.work_seconds} s work`), COL.target, y - 16, medium, 10.5)
+      } else {
+        text(clean(targetText(pe)), COL.target, y - 16, medium, 10.5)
+        text(restText(pe.rest_seconds), COL.rest, y - 16, regular, 10, SEC)
+      }
       y -= rowH
     })
     y -= 22

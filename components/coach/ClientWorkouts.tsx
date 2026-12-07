@@ -43,7 +43,7 @@ export function ClientWorkouts({ clientId, clientName }: { clientId: string; cli
       .then(([p, list, l, f, ex]) => {
         if (cancelled) return
         setPlan(p)
-        setTemplates(list.filter((t) => !t.client_id))
+        setTemplates(list.filter((t) => !t.client_id && t.kind !== 'session'))
         setLogs(l.filter((x) => x.status === 'completed'))
         setFlags(f)
         setExercises(Object.fromEntries(ex.map((e) => [e.id, e])))
@@ -191,7 +191,7 @@ export function ClientWorkouts({ clientId, clientName }: { clientId: string; cli
             {openLog?.id === l.id && (
               <div className="px-5 pb-4">
                 {openLog.sets.length === 0 ? (
-                  <p className="text-xs text-[#94a3b8]">No sets recorded.</p>
+                  <p className="text-xs text-[#94a3b8]">{l.completed_at ? 'No sets recorded (HIIT or timed session: done with the timer).' : 'No sets recorded.'}</p>
                 ) : (
                   <table className="w-full text-xs">
                     <tbody>

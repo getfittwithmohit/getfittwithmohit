@@ -55,8 +55,17 @@ export interface PlanSession {
   sort_order: number
   weekday: number | null // 1 = Monday … 7 = Sunday
   coach_note: string | null
+  /** HIIT fields (supabase/workout_hiit.sql). Missing or 'sets' = a normal session. */
+  format?: SessionFormat
+  rounds?: number | null
+  work_seconds?: number | null
+  rest_seconds?: number | null
+  round_rest_seconds?: number | null
+  time_cap_seconds?: number | null
   plan_exercises: PlanExercise[]
 }
+
+export type SessionFormat = 'sets' | 'intervals' | 'tabata' | 'emom' | 'amrap' | 'circuit'
 
 export interface WorkoutPlan {
   id: string
@@ -68,6 +77,8 @@ export interface WorkoutPlan {
   weeks: number | null
   progression_enabled: boolean
   status: 'active' | 'archived'
+  /** 'session' = one reusable session in the coach's Session Library */
+  kind?: 'plan' | 'session'
   created_at: string
   updated_at: string
   plan_sessions: PlanSession[]
