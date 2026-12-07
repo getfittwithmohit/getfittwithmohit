@@ -13,7 +13,7 @@ import { toast } from '@/lib/ui/feedback'
 // the app is installed.
 
 const DAY: { icon: IconName; when: string; title: string; text: string }[] = [
-  { icon: 'sunrise', when: 'Morning', title: 'Morning ritual', text: 'Goal card, affirmations in your own voice, your goals written fresh. Start the day as the person you’re becoming.' },
+  { icon: 'sunrise', when: 'Morning', title: 'Morning ritual', text: 'The 10-minute daily core: 5 minutes of The Strangest Secret, goal card, affirmations in your voice, 5 goals written fresh. On Sunday, the full ritual.' },
   { icon: 'bulb', when: 'Morning', title: 'Today’s PEAK Idea', text: 'One idea, one small promise. Keep it and tap “Done” later.' },
   { icon: 'dumbbell', when: 'Your workout time', title: 'Train', text: 'Open Today and tap Start workout. Log every set — it’s how your coach sees your progress.' },
   { icon: 'plate', when: 'After each meal', title: 'Eat', text: 'Tick the meal you ate — one tap. Eating out? Snap it with PEAK Plate.' },
@@ -31,7 +31,8 @@ const XP: [string, string][] = [
   ['Steps 8,000+ · Sleep 7h+ · Water 3L+ · Nutrition 8+', '+5 each'],
   ['Workout logged in the app', '+20'],
   ['Personal best', '+15'],
-  ['Full morning ritual', '+10'],
+  ['Morning ritual (daily core or full)', '+10'],
+  ['Full Sunday ritual — whole talk + 20 goals', '+10 bonus'],
   ['Protein target hit', '+10'],
   ['Every meal ticked', '+5'],
   ['PEAK Idea promise kept', '+10'],
