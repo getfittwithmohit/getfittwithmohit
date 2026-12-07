@@ -13,22 +13,11 @@ import { loadToday, type TodayData, type TodayStep } from '@/lib/today/loadToday
 import { getCached, setCached } from '@/lib/ui/cache'
 import { PullToRefresh } from '@/components/ui/PullToRefresh'
 
-const DAILY_QUOTES = [
-  'The pain of discipline is lighter than the weight of regret.',
-  'You don’t rise to the level of your goals. You fall to the level of your systems.',
-  'Every rep, every meal, every choice — it compounds.',
-  'Your future self is watching you right now. Make them proud.',
-  'Consistency over intensity. Always.',
-  'The body achieves what the mind believes.',
-  'Small daily improvements lead to stunning long-term results.',
-]
-
 function istParts() {
   const now = new Date()
   const date = now.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long' })
   const hour = Number(now.toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }))
-  const dayIndex = Number(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', day: 'numeric' }))
-  return { date, hour, dayIndex }
+  return { date, hour }
 }
 
 // Today: the day as a short checklist in time order. Whatever is next gets
@@ -70,7 +59,7 @@ export default function TodayPage() {
     )
   }
 
-  const { date, hour, dayIndex } = istParts()
+  const { date, hour } = istParts()
   const firstName = client.full_name?.split(' ')[0] || 'there'
   const initials = (client.full_name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
@@ -99,11 +88,6 @@ export default function TodayPage() {
 
       <ReviewCallCard key={`call-${focusKey}`} client={client} />
       <WeekFocus key={focusKey} />
-
-      <SectionTitle>Thought for today</SectionTitle>
-      <Card>
-        <p className="m-0 text-base leading-relaxed italic" style={{ color: T.sec }}>“{DAILY_QUOTES[dayIndex % DAILY_QUOTES.length]}”</p>
-      </Card>
 
       {saverOpen && <SaverSheet onClose={() => setSaverOpen(false)} />}
     </Screen>

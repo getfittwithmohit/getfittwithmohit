@@ -55,7 +55,6 @@ export async function middleware(request: NextRequest) {
     '/checkin',
     '/assessment',
     '/home',
-    '/midjourney',
     '/pledge',
   ]
   const isClientRoute = clientRoutes.some((route) =>

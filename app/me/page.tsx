@@ -10,8 +10,9 @@ import { Badge, Card, Group, Row, Screen, SectionTitle, T, ScreenSkeleton } from
 import { supabase } from '@/lib/supabase/client'
 import { signOut } from '@/lib/supabase/queries/auth'
 import { getLeaderboard } from '@/lib/supabase/queries/dailyCheckin'
-import { loadSetupItems } from '@/lib/today/loadToday'
-import { addDaysIST, todayIST } from '@/lib/utils/istDate'
+import { getCheckinDays, loadSetupItems } from '@/lib/today/loadToday'
+import { checkinStreak } from '@/lib/checkin/streak'
+import { todayIST } from '@/lib/utils/istDate'
 import { confirmDialog } from '@/lib/ui/feedback'
 import { ReviewCallCard } from '@/components/today/ReviewCallCard'
 
@@ -31,19 +32,18 @@ export default function MePage() {
   useEffect(() => {
     if (checking || loading || !client) return
     let cancelled = false
-    const yesterday = addDaysIST(todayIST(), -1)
+    const today = todayIST()
     Promise.all([
-      supabase.from('ritual_streaks').select('current_streak, last_completed_date').eq('client_id', client.id).maybeSingle(),
+      getCheckinDays(client.id, today).catch(() => null),
       getLeaderboard('week').catch(() => []),
       supabase.from('commitment_pledges').select('doing_this_for').eq('client_id', client.id).maybeSingle(),
       loadSetupItems(client).catch(() => []),
-    ]).then(([streakRes, board, pledgeRes, setup]) => {
+    ]).then(([checkinDays, board, pledgeRes, setup]) => {
       if (cancelled) return
-      const s = streakRes.data
       const me = board.find((r) => r.is_me)
       const next: MeCache = {
         stats: {
-          streak: s && s.last_completed_date >= yesterday ? s.current_streak || 0 : 0,
+          streak: checkinDays ? checkinStreak(checkinDays, today) : null,
           xp: me ? me.xp : null,
           rank: me && !me.is_hidden ? me.rank : null,
         },
@@ -116,15 +116,14 @@ export default function MePage() {
         <Row icon="activity" tint="violet" title="Fitness assessment" subtitle="Your fitness baseline" href="/assessment" last />
       </Group>
 
-      <SectionTitle>Daily habits</SectionTitle>
-      <Group>
-        <Row icon="sunrise" tint="slate" title="Morning ritual" subtitle="Strangest Secret · Goals · Affirmations" href="/ritual" />
-        <Row icon="moon" tint="slate" title="Daily check-in" subtitle="1 minute · earns XP" href="/daily-checkin" last />
-      </Group>
-
       <SectionTitle>Community</SectionTitle>
       <Group>
         <Row icon="trophy" tint="amber" title="Leaderboard" subtitle="Weekly and all-time" href="/leaderboard" last />
+      </Group>
+
+      <SectionTitle>Help</SectionTitle>
+      <Group>
+        <Row icon="rocket" tint="slate" title="How to use GFM 1:1" subtitle="Home Screen setup · your day · how XP works" href="/me/guide" last />
       </Group>
 
       <button type="button" onClick={onSignOut} className="mt-1.5 h-[52px] rounded-2xl bg-white flex items-center justify-center gap-2 text-base font-semibold" style={{ color: '#B91C1C' }}>

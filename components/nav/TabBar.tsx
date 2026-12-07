@@ -32,7 +32,7 @@ export function tabIndex(pathname: string) {
 const SHOW_ON = [
   /^\/home(\/progress|\/report)?$/,
   /^\/(train|eat|learn|me)$/,
-  /^\/me\/(photos|nutrition|recipes)$/,
+  /^\/me\/(photos|nutrition|recipes|guide)$/,
   /^\/workout\/(plan|history)$/,
   /^\/plate$/,
   /^\/leaderboard$/,
