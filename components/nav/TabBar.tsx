@@ -34,7 +34,7 @@ const SHOW_ON = [
   /^\/(train|eat|learn|me)$/,
   /^\/me\/(photos|nutrition|recipes|guide|reminders|transformation|becoming)$/,
   /^\/workout\/(plan|history)$/,
-  /^\/plate$/,
+  /^\/plate(\/menu)?$/,
   /^\/leaderboard$/,
   /^\/courses(\/[^/]+)?$/,
   /^\/ideas(\/stash|\/books|\/recap)?$/,

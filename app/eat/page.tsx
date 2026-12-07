@@ -152,8 +152,9 @@ export default function EatPage() {
       )}
 
       <div className="grid grid-cols-2 gap-2.5">
-        <Tile href="/plate" icon="camera" tint="#FEF3C7" color="#B45309" title="Snap a meal" sub="Eating out? Score it" />
-        <Tile href="/me/recipes" icon="book" tint="#E7F6EC" color="#15803D" title="Recipe book" sub={recipeCount ? 'Cook your plate' : 'Sized for your family'} />
+        <Tile href="/plate/menu" icon="plate" tint="#E6F7F9" color="#007A8A" title="Eating out" sub="Snap the menu, get your best order" />
+        <Tile href="/plate" icon="camera" tint="#FEF3C7" color="#B45309" title="Snap a meal" sub="Score any plate" />
+        <Tile href="/me/recipes" icon="book" tint="#E7F6EC" color="#15803D" title="Recipe book" sub={recipeCount ? 'Cook your plate' : 'Sized for your family'} wide />
       </div>
       {doc && (
         <Link href="/me/nutrition" className="flex items-center gap-3 bg-white rounded-2xl p-4" style={{ boxShadow: '0 0 0 1px rgba(15,23,42,0.04)' }}>
@@ -169,9 +170,9 @@ export default function EatPage() {
   )
 }
 
-function Tile({ href, icon, tint, color, title, sub }: { href: string; icon: IconName; tint: string; color: string; title: string; sub: string }) {
+function Tile({ href, icon, tint, color, title, sub, wide }: { href: string; icon: IconName; tint: string; color: string; title: string; sub: string; wide?: boolean }) {
   return (
-    <Link href={href} className="bg-white rounded-2xl p-4 flex flex-col gap-2.5" style={{ boxShadow: '0 0 0 1px rgba(15,23,42,0.04)' }}>
+    <Link href={href} className={`bg-white rounded-2xl p-4 flex flex-col gap-2.5${wide ? ' col-span-2' : ''}`} style={{ boxShadow: '0 0 0 1px rgba(15,23,42,0.04)' }}>
       <span className="w-11 h-11 rounded-xl flex items-center justify-center" style={{ background: tint, color }}><Icon name={icon} size={22} /></span>
       <span>
         <span className="block text-base font-semibold" style={{ color: T.ink }}>{title}</span>
