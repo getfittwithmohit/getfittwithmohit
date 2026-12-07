@@ -123,6 +123,7 @@ export default function MePage() {
 
       <SectionTitle>Help</SectionTitle>
       <Group>
+        <Row icon="bell" tint="slate" title="Reminders" subtitle="Ritual, check-in and streak nudges" href="/me/reminders" />
         <Row icon="rocket" tint="slate" title="How to use GFM 1:1" subtitle="Home Screen setup · your day · how XP works" href="/me/guide" last />
       </Group>
 

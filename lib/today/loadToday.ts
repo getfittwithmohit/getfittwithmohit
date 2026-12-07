@@ -7,7 +7,8 @@ import { isoWeekday, todaysSession } from '@/lib/utils/workouts'
 import { addDaysIST, istDate, todayIST } from '@/lib/utils/istDate'
 import type { IconName } from '@/components/ui/Icon'
 import { photosDue } from '@/lib/photos/progressPhotos'
-import { shouldSuggestInstall } from '@/lib/ui/install'
+import { platform, shouldSuggestInstall } from '@/lib/ui/install'
+import { pushStatus } from '@/lib/push/client'
 import type { WorkoutLog, WorkoutPlan } from '@/lib/types/workouts'
 import { FORMATS, isHiit, sessionMinutes } from '@/lib/workouts/hiit'
 import type { PlanDoc, PlanMeal } from '@/lib/nutrition/plan'
@@ -216,6 +217,9 @@ export async function loadSetupItems(client: { id: string; current_week: number;
 
   const items: SetupItem[] = []
   if (shouldSuggestInstall()) items.push({ key: 'install', icon: 'rocket', title: 'Put GFM 1:1 on your Home Screen', subtitle: 'Opens like an app · 1 minute', href: '/me/guide' })
+  else if (platform() !== 'other' && (await pushStatus().catch(() => 'unsupported')) === 'off') {
+    items.push({ key: 'reminders', icon: 'bell', title: 'Turn on reminders', subtitle: 'Nudges only when something’s still to do', href: '/me/reminders' })
+  }
   if (!weekly.data) items.push({ key: 'weekly', icon: 'clipboard', title: `Week ${client.current_week} check-in`, subtitle: 'About 10 minutes · weight, measurements', href: '/checkin', badge: weekday === 7 ? 'Due today' : 'Due Sun' })
   const sets = (photoWeeks.data || []).map((r) => ({ week: r.week_number ?? 1 }))
   if (!photoWeeks.error && photosDue(sets, client.current_week, client.phase || '')) {

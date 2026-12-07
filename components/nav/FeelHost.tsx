@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import { haptic } from '@/lib/ui/feel'
 import { initInstallCapture } from '@/lib/ui/install'
+import { registerServiceWorker } from '@/lib/push/client'
 
 const TAPPABLE = 'button:not(:disabled), [role="checkbox"], [role="radio"], [role="tab"], a[href]'
 
@@ -17,6 +18,7 @@ export function FeelHost() {
     }
     document.addEventListener('click', onClick, { capture: true, passive: true })
     const stopInstall = initInstallCapture()
+    registerServiceWorker()
     return () => {
       document.removeEventListener('click', onClick, { capture: true })
       stopInstall()
