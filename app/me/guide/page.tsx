@@ -61,7 +61,7 @@ export default function GuidePage() {
   if (checking) return <ScreenSkeleton title="How to use GFM 1:1" blocks={[180, 260, 200]} />
 
   const install = async () => {
-    if (await promptInstall()) toast('Installed. Open GFM 1:1 from your Home Screen from now on.')
+    if (await promptInstall()) toast('Installed. Open GFM 1:1 from your Home Screen from now on.', 'success')
   }
 
   return (
@@ -77,7 +77,7 @@ export default function GuidePage() {
       ) : (
         <Card className="flex flex-col gap-3">
           <p className="m-0 text-[15px]" style={{ color: T.sec }}>
-            It opens full-screen like a normal app, stays signed in, and it’s how reminders from Coach Mohit will reach you.
+            It opens full-screen like a normal app, stays signed in, and on iPhone it’s the only way reminders can reach you.
           </p>
           {plat === 'android' && canPrompt ? (
             <button type="button" onClick={install} className="h-[52px] rounded-2xl text-base font-bold" style={{ background: T.cyan, color: '#0a0f1a' }}>
@@ -103,6 +103,14 @@ export default function GuidePage() {
           )}
         </Card>
       )}
+      <Link href="/me/reminders" className="bg-white rounded-2xl min-h-16 px-3.5 py-2.5 flex items-center gap-3">
+        <span className="w-9 h-9 rounded-[10px] flex items-center justify-center flex-shrink-0" style={{ background: '#E6F7F9', color: T.teal }}><Icon name="bell" size={20} /></span>
+        <span className="flex-1 min-w-0 flex flex-col">
+          <span className="text-base font-semibold">Then turn on reminders</span>
+          <span className="text-sm" style={{ color: T.ter }}>Ritual, check-in and streak nudges, only when needed</span>
+        </span>
+        <span style={{ color: '#94a3b8' }}><Icon name="chevron" size={18} /></span>
+      </Link>
 
       <SectionTitle>2 · Your day</SectionTitle>
       <p className="m-0 -mt-1 px-1 text-[15px]" style={{ color: T.ter }}>Open <b>Today</b> — it always shows the one thing to do next.</p>
