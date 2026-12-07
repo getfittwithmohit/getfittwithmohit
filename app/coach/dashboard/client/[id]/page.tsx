@@ -37,6 +37,24 @@ import { calcCurrentWeek } from '@/lib/supabase/queries/clients'
 
 type Tab = 'brief' | 'progress' | 'edit' | 'calls' | 'report' | 'checkins' | 'daily' | 'workouts' | 'nutrition' | 'photos'
 
+// Five tabs; Progress and Plan open a second row with their views.
+const TAB_GROUPS: { label: string; tabs: { key: Tab; label: string }[] }[] = [
+  { label: 'Brief', tabs: [{ key: 'brief', label: 'Brief' }] },
+  {
+    label: 'Progress',
+    tabs: [
+      { key: 'progress', label: 'Overview' },
+      { key: 'daily', label: 'Daily' },
+      { key: 'checkins', label: 'Weekly' },
+      { key: 'photos', label: 'Photos' },
+      { key: 'report', label: 'Report' },
+    ],
+  },
+  { label: 'Plan', tabs: [{ key: 'workouts', label: 'Workouts' }, { key: 'nutrition', label: 'Nutrition' }] },
+  { label: 'Calls', tabs: [{ key: 'calls', label: 'Calls' }] },
+  { label: 'Profile', tabs: [{ key: 'edit', label: 'Profile' }] },
+]
+
 const FEET_OPTIONS = [3, 4, 5, 6, 7]
 const INCH_OPTIONS = Array.from({ length: 12 }, (_, i) => i)
 
@@ -140,6 +158,13 @@ export default function ClientProgressPage() {
 
   // Export modal state
   const [exportOpen, setExportOpen] = useState(false)
+
+  // Opening a tab also loads what it needs the first time
+  const openTab = (t: Tab) => {
+    setTab(t)
+    if (t === 'calls' && calls.length === 0) loadCalls()
+    if (t === 'report' && !reportData) loadReport()
+  }
 
   const loadReport = async () => {
     setReportLoading(true)
@@ -609,37 +634,46 @@ export default function ClientProgressPage() {
       {/* Tabs */}
       <div className="sticky top-0 z-20 bg-[#F2F4F7]/90 backdrop-blur-md mt-3">
         <div className="max-w-3xl mx-auto px-3 md:px-4 py-2 flex gap-1.5 overflow-x-auto gfm-no-scrollbar" role="tablist">
-          {[
-            { key: 'brief', label: 'Brief' },
-            { key: 'progress', label: 'Progress' },
-            { key: 'edit', label: 'Profile' },
-            { key: 'calls', label: 'Calls' },
-            { key: 'daily', label: 'Daily' },
-            { key: 'workouts', label: 'Workouts' },
-            { key: 'nutrition', label: 'Nutrition' },
-            { key: 'checkins', label: 'Check-ins' },
-            { key: 'photos', label: 'Photos' },
-            { key: 'report', label: 'Report' },
-          ].map((t) => (
-            <button
-              key={t.key}
-              onClick={() => {
-                setTab(t.key as Tab)
-                if (t.key === 'calls' && calls.length === 0) loadCalls()
-                if (t.key === 'report' && !reportData) loadReport()
-              }}
-              role="tab"
-              aria-selected={tab === t.key}
-              className={`px-4 min-h-10 rounded-full text-[15px] font-semibold transition-colors whitespace-nowrap flex-shrink-0 ${
-                tab === t.key
-                  ? 'bg-[#1a1f3a] text-white'
-                  : 'bg-white text-[#475569] hover:text-[#0f172a]'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+          {TAB_GROUPS.map((g) => {
+            const on = g.tabs.some((t) => t.key === tab)
+            return (
+              <button
+                key={g.label}
+                onClick={() => openTab(on ? tab : g.tabs[0].key)}
+                role="tab"
+                aria-selected={on}
+                className={`px-4 min-h-10 rounded-full text-[15px] font-semibold transition-colors whitespace-nowrap flex-shrink-0 ${
+                  on ? 'bg-[#1a1f3a] text-white' : 'bg-white text-[#475569] hover:text-[#0f172a]'
+                }`}
+              >
+                {g.label}
+              </button>
+            )
+          })}
         </div>
+        {/* Second row: the views inside Progress and Plan */}
+        {(() => {
+          const g = TAB_GROUPS.find((x) => x.tabs.some((t) => t.key === tab))
+          if (!g || g.tabs.length < 2) return null
+          return (
+            <div className="max-w-3xl mx-auto px-3 md:px-4 pb-2">
+              <div className="flex gap-1 p-1 rounded-xl bg-[#E4E8EE] overflow-x-auto gfm-no-scrollbar" role="tablist" aria-label={g.label}>
+                {g.tabs.map((t) => (
+                  <button
+                    key={t.key}
+                    onClick={() => openTab(t.key)}
+                    role="tab"
+                    aria-selected={tab === t.key}
+                    className="flex-1 min-w-[5.5rem] min-h-9 rounded-lg text-sm font-semibold transition-all whitespace-nowrap px-2"
+                    style={tab === t.key ? { background: '#fff', color: '#0f172a', boxShadow: '0 1px 2px rgba(0,0,0,0.08)' } : { color: '#64748b' }}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )
+        })()}
       </div>
 
       {/* Progress Tab */}
