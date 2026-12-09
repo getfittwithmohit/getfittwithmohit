@@ -92,7 +92,7 @@ export default function EatingOutPage() {
           className="w-full px-4 min-h-[50px] text-base rounded-xl focus:outline-none focus:ring-2"
           style={{ background: '#F2F4F7', color: T.ink, ['--tw-ring-color' as string]: T.cyan }}
         />
-        <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPhoto} />
+        <input ref={camRef} type="file" accept="image/*" className="hidden" onChange={onPhoto} />
         <button
           type="button"
           disabled={busy}
@@ -100,7 +100,7 @@ export default function EatingOutPage() {
           className="h-[54px] rounded-2xl flex items-center justify-center gap-2 text-[17px] font-bold disabled:opacity-60"
           style={{ background: T.cyan, color: '#0a0f1a' }}
         >
-          <Icon name="camera" size={20} />{busy ? 'Reading the menu…' : result ? 'Snap another page' : 'Snap the menu'}
+          <Icon name="camera" size={20} />{busy ? 'Reading the menu…' : result ? 'Add another page' : 'Snap or upload the menu'}
         </button>
         <p className="m-0 text-sm" style={{ color: T.ter }}>One page at a time, flat and well lit. The photo isn’t saved.</p>
       </Card>

@@ -57,9 +57,9 @@ function Pick({
             {label}{required ? <span className="text-[#007A8A] ml-0.5">*</span> : <span className="text-sm font-normal text-[#64748b] ml-1">(optional)</span>}
           </span>
           <span className="text-sm text-[#64748b]">{hint}</span>
-          <span className="text-sm font-semibold text-[#007A8A]">{file ? 'Tap to retake' : 'Tap to take photo'}</span>
+          <span className="text-sm font-semibold text-[#007A8A]">{file ? 'Tap to change' : 'Tap to take or upload photo'}</span>
         </span>
-        <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => onPick(e.target.files?.[0] || null)} />
+        <input type="file" accept="image/*" className="sr-only" onChange={(e) => onPick(e.target.files?.[0] || null)} />
       </label>
     </div>
   )

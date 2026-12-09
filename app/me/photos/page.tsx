@@ -295,11 +295,11 @@ function AddPhotos({
                 ) : (
                   <span className="w-full aspect-[3/4] rounded-xl border-2 border-dashed border-[#CBD5E1] flex flex-col items-center justify-center gap-2" style={{ color: T.teal }}>
                     <Icon name="camera" size={28} />
-                    <span className="text-[15px] font-semibold">Take photo</span>
+                    <span className="text-[15px] font-semibold">Take or upload photo</span>
                   </span>
                 )}
-                <span className="text-sm text-center" style={{ color: T.ter }}>{previews[pose] ? 'Tap to retake' : `Week ${week}`}</span>
-                <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => pick(pose, e.target.files?.[0])} />
+                <span className="text-sm text-center" style={{ color: T.ter }}>{previews[pose] ? 'Tap to change' : `Week ${week}`}</span>
+                <input type="file" accept="image/*" className="sr-only" onChange={(e) => pick(pose, e.target.files?.[0])} />
               </label>
             </div>
           </Card>
