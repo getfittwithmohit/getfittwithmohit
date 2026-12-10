@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { AuthError, requireOwnClientOrCoach, authErrorResponse } from '@/lib/supabase/serverAuth'
 
+const MODEL = process.env.AFFIRMATIONS_MODEL || process.env.PEAK_PLATE_MODEL || 'claude-sonnet-5-5'
+
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -98,11 +100,21 @@ CRITICAL RULES:
 Return ONLY valid JSON with no other text, no markdown, no code blocks:
 {"categories":[{"name":"Health","affirmations":["affirmation 1","affirmation 2"]},{"name":"Mindset","affirmations":["affirmation 1","affirmation 2"]},{"name":"Purpose","affirmations":["affirmation 1","affirmation 2"]},{"name":"Legacy","affirmations":["affirmation 1","affirmation 2"]},{"name":"Learning","affirmations":["affirmation 1","affirmation 2"]},{"name":"Creativity","affirmations":["affirmation 1","affirmation 2"]},{"name":"Values","affirmations":["affirmation 1","affirmation 2"]},{"name":"Wealth","affirmations":["affirmation 1","affirmation 2"]},{"name":"Skills","affirmations":["affirmation 1","affirmation 2"]}]}`
 
+    const apiKey = process.env.ANTHROPIC_API_KEY
+    if (!apiKey) {
+      console.error('Affirmations: ANTHROPIC_API_KEY is not set')
+      return NextResponse.json({ error: 'AI is not set up on the server' }, { status: 500 })
+    }
+
     const claudeRes = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
+        model: MODEL,
         max_tokens: 3000,
         messages: [{ role: 'user', content: prompt }],
       }),
@@ -110,7 +122,7 @@ Return ONLY valid JSON with no other text, no markdown, no code blocks:
 
     if (!claudeRes.ok) {
       const err = await claudeRes.text()
-      console.error('Claude API error:', err)
+      console.error('Affirmations Claude API error:', claudeRes.status, err)
       return NextResponse.json({ error: 'Claude API failed' }, { status: 500 })
     }
 
@@ -144,7 +156,7 @@ Return ONLY valid JSON with no other text, no markdown, no code blocks:
       .map((cat: any) => `${cat.name.toUpperCase()}\n${cat.affirmations.join('\n')}`)
       .join('\n\n')
 
-    await supabaseAdmin
+    const { error: saveErr } = await supabaseAdmin
       .from('affirmations')
       .upsert(
         {
@@ -155,6 +167,7 @@ Return ONLY valid JSON with no other text, no markdown, no code blocks:
         },
         { onConflict: 'client_id' }
       )
+    if (saveErr) console.error('Affirmations save error:', saveErr)
 
     return NextResponse.json({
       success: true,
