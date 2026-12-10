@@ -3,6 +3,7 @@
 import { celebrate } from '@/lib/ui/feel'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { toast } from '@/lib/ui/feedback'
+import { toMp3 } from '@/lib/audio/toMp3'
 import { useState, useEffect, useRef } from 'react'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 import { PageLoader } from '@/components/ui/PageLoader'
@@ -13,7 +14,13 @@ import { isoWeekday } from '@/lib/utils/workouts'
 import { go } from '@/lib/ui/navigate'
 import { Screen, T } from '@/components/ui/ios'
 
-const AUDIO_URL = process.env.NEXT_PUBLIC_STRANGEST_SECRET_URL || ''
+// The talk is a public MP3 in Supabase Storage (bucket "audio"). The env var
+// can point it elsewhere; without it the app still finds the file.
+const AUDIO_URL =
+  process.env.NEXT_PUBLIC_STRANGEST_SECRET_URL ||
+  (process.env.NEXT_PUBLIC_SUPABASE_URL
+    ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/audio/strangest_secret.mp3`
+    : '')
 
 // Two ways to do the ritual:
 //   core — the 10-minute daily version: 5 minutes of The Strangest Secret
@@ -38,6 +45,7 @@ function recorderMimeType(): string {
 }
 
 function extFor(mime: string): string {
+  if (mime.includes('mpeg')) return 'mp3'
   if (mime.includes('mp4') || mime.includes('aac')) return 'm4a'
   if (mime.includes('ogg')) return 'ogg'
   return 'webm'
@@ -53,7 +61,13 @@ async function playableRecordingUrl(signedUrl: string): Promise<string> {
     const isWebm = b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3
     const isOgg = b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53 // 'OggS'
     const type = isMp4 ? 'audio/mp4' : isWebm ? 'audio/webm' : isOgg ? 'audio/ogg' : res.headers.get('content-type') || ''
-    return URL.createObjectURL(new Blob([buf], { type }))
+    const blob = new Blob([buf], { type })
+    // A recording made on another device may be in a format this browser
+    // can't play (e.g. an Android WebM opened on an older iPhone): convert it
+    if (type && document.createElement('audio').canPlayType(type) === '') {
+      try { return URL.createObjectURL(await toMp3(blob)) } catch (err) { console.error('Recording conversion failed:', err) }
+    }
+    return URL.createObjectURL(blob)
   } catch (err) {
     console.error('Could not prepare affirmation recording:', err)
     return signedUrl
@@ -313,9 +327,13 @@ export default function RitualPage() {
     await new Promise<void>(resolve => {
       mr.onstop = async () => {
         try {
-          // Label the file with what the phone actually recorded
-          const type = (mr.mimeType || chunksRef.current[0]?.type || 'audio/webm').split(';')[0]
-          const blob = new Blob(chunksRef.current, { type })
+          // Save every recording as MP3 so it plays on any phone or browser.
+          // If this browser can't convert, keep the original with its real label.
+          const recType = (mr.mimeType || chunksRef.current[0]?.type || 'audio/webm').split(';')[0]
+          const raw = new Blob(chunksRef.current, { type: recType })
+          let blob: Blob = raw
+          try { blob = await toMp3(raw) } catch (err) { console.error('MP3 conversion failed, saving original:', err) }
+          const type = blob.type || recType
           const path = `${client.id}/${Date.now()}.${extFor(type)}`
           const { error: upErr } = await supabase.storage.from('affirmations').upload(path, blob, { contentType: type })
           if (upErr) throw upErr
