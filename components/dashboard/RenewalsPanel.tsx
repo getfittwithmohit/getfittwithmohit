@@ -15,6 +15,8 @@ import {
   subscriptionEndDate,
   weeksToCover,
 } from '@/lib/utils/subscription'
+import { programmeWeek, type ClientBreak } from '@/lib/utils/programmeWeek'
+import { getAllBreaks } from '@/lib/supabase/queries/breaks'
 
 type RenewalClient = {
   id: string
@@ -25,6 +27,7 @@ type RenewalClient = {
   subscription_end_date: string | null
   end: string
   left: number
+  breaks: ClientBreak[]
 }
 
 type TalkingPoints = {
@@ -53,14 +56,20 @@ export function RenewalsPanel() {
     const today = todayIST()
 
     async function load() {
-      const { data, error: clientError } = await supabase
-        .from('clients')
-        .select('id, full_name, phone, status, start_date, program_duration_weeks, subscription_end_date')
+      const [{ data, error: clientError }, allBreaks] = await Promise.all([
+        supabase
+          .from('clients')
+          .select('id, full_name, phone, status, start_date, program_duration_weeks, subscription_end_date'),
+        getAllBreaks().catch(() => new Map<string, ClientBreak[]>()),
+      ])
       if (clientError) throw new Error(`Could not load renewals: ${clientError.message}`)
 
       const due = (data || [])
         .filter((c) => (c.status || 'active') === 'active')
-        .map((c) => ({ ...c, end: subscriptionEndDate(c), left: daysLeft(c, today) }))
+        .map((c) => {
+          const breaks = allBreaks.get(c.id) || []
+          return { ...c, breaks, end: subscriptionEndDate(c, breaks), left: daysLeft(c, today, breaks) }
+        })
         .filter((c): c is RenewalClient & { status: string } => c.end !== null && c.left !== null && c.left <= RENEWAL_WINDOW_DAYS)
         .sort((a, b) => a.left - b.left)
 
@@ -84,9 +93,7 @@ export function RenewalsPanel() {
           ])
           const weights = (weekly.data || []).map((w) => Number(w.weight_kg)).filter(Number.isFinite)
           const tp: TalkingPoints = {
-            weekNow: c.start_date
-              ? Math.max(1, Math.floor((Date.parse(today) - Date.parse(c.start_date.slice(0, 10))) / (7 * 86400000)) + 1)
-              : 1,
+            weekNow: programmeWeek(c.start_date, c.breaks, today),
             weightChange: weights.length >= 2 ? weights[weights.length - 1] - weights[0] : null,
             checkinsLast30: (daily.data || []).length,
             workoutsLast30: (daily.data || []).filter((d) => d.workout_status === 'done').length,
@@ -123,7 +130,7 @@ export function RenewalsPanel() {
     }
     setBusy(true)
     setError(null)
-    const weeks = weeksToCover(c.start_date, newEnd)
+    const weeks = weeksToCover(c.start_date, newEnd, c.breaks)
     const { error: saveError } = await supabase
       .from('clients')
       .update({

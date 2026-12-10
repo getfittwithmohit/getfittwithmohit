@@ -1,6 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
 import { fetchFathomTranscript, transcriptToText, type FathomMeeting } from '@/lib/fathom/api'
 import { writeCallNotes, type CallContext } from './write'
+import { fetchBreaks } from '@/lib/breaks/fetch'
+import { istDate } from '@/lib/utils/istDate'
+import { programmeWeek, type ClientBreak } from '@/lib/utils/programmeWeek'
 
 // Server-only. Every caller has verified the request (Fathom signature, or
 // requireCoach()), so this uses the service role.
@@ -24,11 +27,10 @@ const COACH_EMAILS = [process.env.COACH_EMAIL, process.env.NEXT_PUBLIC_COACH_EMA
   .map((e) => e!.toLowerCase())
 
 // Programme week the call happened in (same rule as calcCurrentWeek, but at
-// the meeting's date instead of today).
-export function weekAt(c: Pick<ClientRow, 'start_date' | 'phase' | 'current_week'>, at: Date): number {
+// the meeting's date instead of today). Break days don't count.
+export function weekAt(c: Pick<ClientRow, 'start_date' | 'phase' | 'current_week'>, at: Date, breaks?: ClientBreak[] | null): number {
   if (c.phase === 'Onboarding' || !c.start_date) return c.current_week || 1
-  const diff = Math.floor((at.getTime() - new Date(c.start_date).getTime()) / (7 * 24 * 3600 * 1000))
-  return Math.max(1, diff + 1)
+  return programmeWeek(c.start_date, breaks, istDate(at))
 }
 
 // The client is whoever on the invite (or among matched speakers) has the
@@ -158,7 +160,7 @@ export async function handleFathomMeeting(m: FathomMeeting): Promise<void> {
     source: 'fathom',
     fathom_recording_id: m.recording_id,
     client_id: client?.id ?? null,
-    week_number: client ? weekAt(client, at) : null,
+    week_number: client ? weekAt(client, at, (await fetchBreaks(db, [client.id])).get(client.id)) : null,
     meeting_title: m.meeting_title || m.title || null,
     meeting_at: at.toISOString(),
     recording_url: m.share_url || m.url || null,
@@ -184,7 +186,7 @@ export async function assignDraft(draftId: string, clientId: string, weekNumber?
   if (error || !draft) throw new Error('Call not found')
   const { data: client } = await db.from('clients').select('id, email, full_name, start_date, phase, current_week').eq('id', clientId).single()
   if (!client) throw new Error('Client not found')
-  const week = weekNumber || weekAt(client as ClientRow, new Date(draft.meeting_at || Date.now()))
+  const week = weekNumber || weekAt(client as ClientRow, new Date(draft.meeting_at || Date.now()), (await fetchBreaks(db, [clientId])).get(clientId))
   await db.from('call_note_drafts')
     .update({ client_id: clientId, week_number: week, status: 'processing', error: null, updated_at: new Date().toISOString() })
     .eq('id', draftId)

@@ -18,7 +18,7 @@ export function TransformationReport({ data }: { data: TransformationReportData 
   const [tab, setTab] = useState<ChartTab>('weight')
 
   const {
-    clientName, startDate, endDate, durationDays,
+    clientName, startDate, endDate, durationDays, breakDays,
     startWeight, currentWeight, totalChange, totalCheckins,
     avgSteps, totalWorkouts, weekLabels, weightChartLabels,
     weightSeries, weightTrend, stepsSeries, stepsTrend,
@@ -71,6 +71,7 @@ export function TransformationReport({ data }: { data: TransformationReportData 
         </h1>
         <p className="text-sm text-[#64748b] mt-1">
           {durationDays}-day coaching programme · {formatDate(startDate)} – {formatDate(endDate)}
+          {breakDays > 0 && ` · not counting a ${breakDays >= 14 ? `${Math.round(breakDays / 7)}-week` : `${breakDays}-day`} break`}
         </p>
       </div>
 

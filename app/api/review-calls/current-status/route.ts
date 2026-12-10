@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { calcCurrentWeek } from '@/lib/supabase/queries/clients'
+import { fetchBreaks } from '@/lib/breaks/fetch'
 import { AuthError, requireCoach, authErrorResponse } from '@/lib/supabase/serverAuth'
 
 const supabaseAdmin = createClient(
@@ -19,6 +20,7 @@ export async function GET() {
   .neq('phase', 'Onboarding')
 
     if (clientsErr) throw clientsErr
+    const breaks = await fetchBreaks(supabaseAdmin)
 
     const result: Record<string, {
       week: number
@@ -31,7 +33,7 @@ export async function GET() {
     for (const client of clients || []) {
   const rawWeek = !client.start_date
     ? client.current_week
-    : calcCurrentWeek(client.start_date)
+    : calcCurrentWeek(client.start_date, breaks.get(client.id))
   const liveWeek = Math.min(rawWeek, client.program_duration_weeks || 12)
   if (!liveWeek) continue
 

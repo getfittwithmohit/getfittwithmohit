@@ -10,6 +10,7 @@ import { getClientXp, getDailyCheckins, getLeaderboard, type XpEvent } from '@/l
 import { getIdentityStatement } from '@/lib/supabase/queries/workouts'
 import { getCheckinDays } from '@/lib/today/loadToday'
 import { checkinStreak } from '@/lib/checkin/streak'
+import { getClientBreaks } from '@/lib/supabase/queries/breaks'
 import { levelFor } from '@/lib/constants/dailyCheckin'
 import { getPhotoSets, mergeWeek, signPaths } from '@/lib/photos/progressPhotos'
 import { todayIST } from '@/lib/utils/istDate'
@@ -50,7 +51,8 @@ export default function WeekRecapPage() {
       safe(week.last ? Promise.resolve(null) : getLeaderboard('last_week')),
       safe(getIdentityStatement(client.id)),
       safe(getPhotoSets(client.id)),
-    ]).then(async ([xp, daily, days, board, prevBoard, identity, photos]) => {
+      safe(getClientBreaks(client.id)),
+    ]).then(async ([xp, daily, days, board, prevBoard, identity, photos, breaks]) => {
       if (cancelled) return
       const inWeek = (d: string) => d >= week.start && d <= week.end
       const events: XpEvent[] = (xp || []).filter((e) => inWeek(e.event_date))
@@ -65,7 +67,7 @@ export default function WeekRecapPage() {
       const protein = count('Protein target hit')
       const allMeals = count('Every meal logged')
       const rituals = count('Full daily ritual')
-      const streak = days ? checkinStreak(days, today) : 0
+      const streak = days ? checkinStreak(days, today, breaks) : 0
       const wins = (daily || []).filter((d) => inWeek(d.checkin_date) && d.daily_win?.trim()).sort((a, b) => a.checkin_date.localeCompare(b.checkin_date)).map((d) => d.daily_win!.trim())
       const byDay = new Map<string, number>()
       for (const e of events) byDay.set(e.event_date, (byDay.get(e.event_date) || 0) + e.points)

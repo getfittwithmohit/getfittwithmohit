@@ -12,6 +12,7 @@ import { signOut } from '@/lib/supabase/queries/auth'
 import { getLeaderboard } from '@/lib/supabase/queries/dailyCheckin'
 import { getCheckinDays, loadSetupItems } from '@/lib/today/loadToday'
 import { checkinStreak } from '@/lib/checkin/streak'
+import { getClientBreaks } from '@/lib/supabase/queries/breaks'
 import { todayIST } from '@/lib/utils/istDate'
 import { confirmDialog } from '@/lib/ui/feedback'
 import { ReviewCallCard } from '@/components/today/ReviewCallCard'
@@ -38,12 +39,13 @@ export default function MePage() {
       getLeaderboard('week').catch(() => []),
       supabase.from('commitment_pledges').select('doing_this_for').eq('client_id', client.id).maybeSingle(),
       loadSetupItems(client).catch(() => []),
-    ]).then(([checkinDays, board, pledgeRes, setup]) => {
+      getClientBreaks(client.id).catch(() => []),
+    ]).then(([checkinDays, board, pledgeRes, setup, breaks]) => {
       if (cancelled) return
       const me = board.find((r) => r.is_me)
       const next: MeCache = {
         stats: {
-          streak: checkinDays ? checkinStreak(checkinDays, today) : null,
+          streak: checkinDays ? checkinStreak(checkinDays, today, breaks) : null,
           xp: me ? me.xp : null,
           rank: me && !me.is_hidden ? me.rank : null,
         },

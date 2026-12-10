@@ -34,6 +34,9 @@ import { calcWHtR } from '@/lib/utils/whtr'
 import { WHtRCard } from '@/components/blueprint/WHtRCard'
 import { WHtRTrendChart } from '@/components/progress/WHtRTrendChart'
 import { calcCurrentWeek } from '@/lib/supabase/queries/clients'
+import { getClientBreaks } from '@/lib/supabase/queries/breaks'
+import { isOnBreak, type ClientBreak } from '@/lib/utils/programmeWeek'
+import { ClientBreaks } from '@/components/coach/ClientBreaks'
 
 type Tab = 'brief' | 'progress' | 'edit' | 'calls' | 'report' | 'checkins' | 'daily' | 'workouts' | 'nutrition' | 'photos'
 
@@ -119,6 +122,8 @@ export default function ClientProgressPage() {
 
   const [loading, setLoading] = useState(true)
   const [progressData, setProgressData] = useState<any>(null)
+  const [breaks, setBreaks] = useState<ClientBreak[]>([])
+  const [reloadKey, setReloadKey] = useState(0)
   // ?tab=calls (from the dashboard's call-notes inbox) opens that tab directly.
   const [tab, setTab] = useState<Tab>(() => {
     if (typeof window === 'undefined') return 'progress'
@@ -180,6 +185,7 @@ export default function ClientProgressPage() {
 
   useEffect(() => {
     if (!clientId) return
+    getClientBreaks(clientId).then(setBreaks).catch(() => setBreaks([]))
     getClientProgress(clientId).then((data) => {
       setProgressData(data)
       setLoading(false)
@@ -226,7 +232,7 @@ export default function ClientProgressPage() {
         setHeightInch(inches)
       }
     })
-  }, [clientId])
+  }, [clientId, reloadKey])
 
   const loadCalls = async () => {
     setCallsLoading(true)
@@ -316,7 +322,8 @@ export default function ClientProgressPage() {
   const currentWeek =
   client?.phase === 'Onboarding' || !client?.start_date
     ? client?.current_week || 1
-    : calcCurrentWeek(client.start_date)
+    : calcCurrentWeek(client.start_date, breaks)
+  const onBreak = client?.status === 'paused' || isOnBreak(breaks)
   const checkinStatus = getThisWeekCheckinStatus(checkins, currentWeek)
   const checkinStreak = calcCheckinStreak(checkins)
   const workoutStreak = calcWorkoutStreak(checkins)
@@ -334,7 +341,7 @@ export default function ClientProgressPage() {
       const currentWeekCalc =
   editData.phase === 'Onboarding' || !editData.start_date
     ? editData.current_week
-    : calcCurrentWeek(editData.start_date)
+    : calcCurrentWeek(editData.start_date, breaks)
 
       await supabase
         .from('clients')
@@ -354,7 +361,7 @@ export default function ClientProgressPage() {
           // A custom end date decides the programme length, so weekly review
           // calls and "Week X of Y" run right up to it
           program_duration_weeks:
-            (editData.subscription_end_date && weeksToCover(editData.start_date, editData.subscription_end_date)) ||
+            (editData.subscription_end_date && weeksToCover(editData.start_date, editData.subscription_end_date, breaks)) ||
             parseInt(editData.program_duration_weeks) || 12,
         })
         .eq('id', clientId)
@@ -616,7 +623,7 @@ export default function ClientProgressPage() {
             </div>
             <div className="min-w-0">
               <p className="m-0 text-xs font-bold tracking-[0.12em] uppercase text-[#00D4E8] truncate">
-                Week {currentWeek} · {client?.phase}
+                Week {currentWeek} · {onBreak ? 'On a break' : client?.phase}
               </p>
               <h1 className="m-0 mt-0.5 text-white text-[24px] leading-tight font-extrabold tracking-tight truncate">{client?.full_name}</h1>
             </div>
@@ -841,13 +848,28 @@ export default function ClientProgressPage() {
                   {editData.subscription_end_date
                     ? 'Programme length will be set to cover this date when you save.'
                     : (() => {
-                        const end = subscriptionEndDate(editData)
+                        const end = subscriptionEndDate(editData, breaks)
                         return end ? `Blank = start date + programme length → ends ${formatDayLabel(end)}` : 'Blank = start date + programme length'
                       })()}
                 </p>
               </div>
             </div>
           </div>
+
+          {/* Section 2b — Breaks (Pause / Resume) */}
+          {editData.phase !== 'Onboarding' && client?.start_date && (
+            <ClientBreaks
+              clientId={clientId}
+              status={client?.status || null}
+              startDate={client.start_date}
+              programWeeks={client?.program_duration_weeks || null}
+              subscriptionEnd={client?.subscription_end_date || null}
+              breaks={breaks}
+              currentWeek={currentWeek}
+              onChanged={() => setReloadKey((k) => k + 1)}
+              onOpenWorkouts={() => openTab('workouts')}
+            />
+          )}
 
           {/* Section 3 — Body Metrics */}
           <div className="bg-white rounded-3xl shadow-[0_0_0_1px_rgba(15,23,42,0.05)] p-6 mb-4">

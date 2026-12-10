@@ -44,6 +44,9 @@ async function mealTickScore(today: string): Promise<{ score: number; note: stri
 import { go } from '@/lib/ui/navigate'
 import { supabase } from '@/lib/supabase/client'
 import { checkinStreak } from '@/lib/checkin/streak'
+import { getCheckinDays } from '@/lib/today/loadToday'
+import { getClientBreaks } from '@/lib/supabase/queries/breaks'
+import type { ClientBreak } from '@/lib/utils/programmeWeek'
 
 // Answers the app already knows (workout logged, meals ticked, ritual done)
 // are filled in and folded into one "Already counted" card, so a client who
@@ -136,6 +139,10 @@ export default function DailyCheckinPage() {
   const yesterday = useMemo(() => addDaysIST(today, -1), [today])
 
   const [history, setHistory] = useState<DailyCheckin[]>([])
+  const [breaks, setBreaks] = useState<ClientBreak[]>([])
+  // Check-ins older than the 60 days in `history`, only fetched when there's a
+  // break — a streak frozen over a long break reaches further back
+  const [olderDays, setOlderDays] = useState<{ checkin_date: string; submitted_at: string }[]>([])
   const [xp, setXp] = useState<XpEvent[]>([])
   const [date, setDate] = useState(today)
   const [draft, setDraft] = useState<Draft>(EMPTY)
@@ -159,7 +166,7 @@ export default function DailyCheckinPage() {
     async function load() {
       try {
         if (!client) throw new Error('We could not find your client profile. Please sign out and sign in again.')
-        const [rows, xpRows, workoutLogs, eaten, ritual] = await Promise.all([
+        const [rows, xpRows, workoutLogs, eaten, ritual, myBreaks] = await Promise.all([
           getDailyCheckins(client.id, addDaysIST(today, -60)),
           getClientXp(client.id),
           getLogs(client.id, 5).catch(() => []),
@@ -167,9 +174,16 @@ export default function DailyCheckinPage() {
           Promise.resolve(
             supabase.from('daily_rituals').select('goals_done, affirmations_done').eq('client_id', client.id).eq('date', today).maybeSingle()
           ).then((r) => r.data as { goals_done: boolean | null; affirmations_done: boolean | null } | null).catch(() => null),
+          getClientBreaks(client.id).catch(() => [] as ClientBreak[]),
         ])
         setHistory(rows)
         setXp(xpRows)
+        setBreaks(myBreaks)
+        if (myBreaks.length) {
+          getCheckinDays(client.id, today)
+            .then((d) => setOlderDays(d.filter((r) => r.checkin_date < addDaysIST(today, -60))))
+            .catch(() => {})
+        }
         const todays = rows.find((r) => r.checkin_date === today)
         const pending = loadDraft(today)
         // A workout finished in the app today pre-ticks "Workout done"
@@ -296,7 +310,7 @@ export default function DailyCheckinPage() {
 
   if (checking || clientLoading || loading) return <PageLoader />
 
-  const streak = checkinStreak(history, today)
+  const streak = checkinStreak([...history, ...olderDays], today, breaks)
   const xpForDate = xp.filter((e) => e.event_date === date)
   const xpTotal = xpForDate.reduce((sum, e) => sum + e.points, 0)
   const isToday = date === today
