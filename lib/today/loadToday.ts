@@ -16,6 +16,7 @@ import type { PlanDoc, PlanMeal } from '@/lib/nutrition/plan'
 import { nextOpenMeal, summarise, type MealTick } from '@/lib/nutrition/ticks'
 import { currentMealIndex, nowMinutes } from '@/lib/nutrition/meals'
 import { shortTitle } from '@/components/eat/MealOptions'
+import { isAssessmentDue } from '@/lib/assessment/progress'
 
 // Everything the Today screen needs, read in parallel. Each source fails on
 // its own: a slow or broken one hides its step, never the whole screen.
@@ -208,13 +209,14 @@ export async function loadSetupItems(client: { id: string; current_week: number;
   const weekday = isoWeekday(today) // 5 = Fri, 6 = Sat, 7 = Sun
   const checkinWindow = weekday >= 5
 
-  const [pledge, identity, weekly, photoWeeks] = await Promise.all([
+  const [pledge, identity, weekly, photoWeeks, lastAssessment] = await Promise.all([
     supabase.from('commitment_pledges').select('id').eq('client_id', client.id).maybeSingle(),
     supabase.from('identity_cards').select('id').eq('client_id', client.id).limit(1),
     checkinWindow && client.current_week
       ? supabase.from('weekly_checkins').select('id').eq('client_id', client.id).eq('week_number', client.current_week).maybeSingle()
       : Promise.resolve({ data: { id: 'n/a' } }),
     supabase.from('progress_photos').select('week_number').eq('client_id', client.id),
+    supabase.from('assessments').select('assessed_at').eq('client_id', client.id).order('assessed_at', { ascending: false, nullsFirst: false }).limit(1),
   ])
 
   const items: SetupItem[] = []
@@ -226,6 +228,18 @@ export async function loadSetupItems(client: { id: string; current_week: number;
   const sets = (photoWeeks.data || []).map((r) => ({ week: r.week_number ?? 1 }))
   if (!photoWeeks.error && photosDue(sets, client.current_week, client.phase || '')) {
     items.push({ key: 'photos', icon: 'camera', title: 'Progress photos', subtitle: 'Front, side, back · 2 minutes', href: '/me/photos', badge: 'Due' })
+  }
+  // 7-parameter assessment: baseline first, then every 14 days
+  if (!lastAssessment.error && isAssessmentDue(lastAssessment.data || [])) {
+    const first = !(lastAssessment.data || []).length
+    items.push({
+      key: 'assessment',
+      icon: 'activity',
+      title: first ? 'Set your fitness baseline' : 'Fitness assessment',
+      subtitle: '7 tests · about 30 minutes',
+      href: '/assessment',
+      badge: 'Due',
+    })
   }
   if (!pledge.data) items.push({ key: 'pledge', icon: 'pen', title: 'Sign your pledge', subtitle: 'Your promise to yourself', href: '/pledge' })
   if (!identity.data?.length) items.push({ key: 'identity', icon: 'target', title: 'Purpose & identity', subtitle: 'Your why, values and vision', href: '/identity' })

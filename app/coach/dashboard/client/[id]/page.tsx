@@ -28,6 +28,8 @@ import { TrendCharts } from '@/components/progress/TrendCharts'
 import { supabase } from '@/lib/supabase/client'
 import { getTransformationReport, TransformationReportData } from '@/lib/supabase/queries/transformationReport'
 import { TransformationReport } from '@/components/reports/TransformationReport'
+import { FitnessRadar } from '@/components/assessment/FitnessRadar'
+import { assessedDate, formatResult } from '@/lib/assessment/progress'
 import { BlueprintCard } from '@/components/blueprint/BlueprintCard'
 import { generateBlueprint, isHeightPlausible, totalToFeetInches, feetInchesToTotal, formatHeight } from '@/lib/utils/blueprint'
 import { calcWHtR } from '@/lib/utils/whtr'
@@ -580,6 +582,9 @@ export default function ClientProgressPage() {
       lines.push(`- Strength reps: ${formatVal(a.strength_reps)}`)
       lines.push(`- Flexibility: ${formatVal(a.flexibility_result)}`)
       lines.push(`- Mobility: ${formatVal(a.mobility_result)}`)
+      lines.push(`- Stamina (plank hold, s): ${formatVal(a.stamina_result)}`)
+      lines.push(`- Speed (30s high knees): ${formatVal(a.speed_result)}`)
+      lines.push(`- Agility (30s line hops): ${formatVal(a.agility_result)}`)
       lines.push('')
     }
 
@@ -1098,32 +1103,51 @@ export default function ClientProgressPage() {
 
           {/* Assessments */}
           {assessments.length > 0 && (
-            <div className="bg-white rounded-3xl shadow-[0_0_0_1px_rgba(15,23,42,0.05)] p-6 mb-4">
-              <p className="text-xs font-bold text-[#475569] uppercase tracking-[0.12em] mb-4">
-                Assessments ({assessments.length} total)
-              </p>
-              <div className="flex flex-col gap-3">
-                {assessments.map((a: any, i: number) => (
-                  <div key={i} className="p-4 bg-[#F7F9FB] rounded-2xl">
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="text-sm font-medium text-[#0f172a]">
-                        Assessment #{assessments.length - i}
-                      </p>
-                      <p className="text-xs text-[#94a3b8]">
-                        {new Date(a.created_at).toLocaleDateString('en-IN', {
-                          day: 'numeric', month: 'short', year: 'numeric'
-                        })}
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      {a.environment && <span className="text-[#64748b]">🏋️ {a.environment}</span>}
-                      {a.endurance_result && <span className="text-[#64748b]">🏃 Endurance: {a.endurance_result}</span>}
-                      {a.strength_reps && <span className="text-[#64748b]">💪 Strength: {a.strength_reps} reps</span>}
-                      {a.flexibility_result && <span className="text-[#64748b]">🧘 Flexibility: {a.flexibility_result}</span>}
-                      {a.mobility_result && <span className="text-[#64748b]">⚡ Mobility: {a.mobility_result}</span>}
-                    </div>
-                  </div>
-                ))}
+            <div className="flex flex-col gap-4 mb-4">
+              <FitnessRadar rows={assessments} audience="coach" />
+              <div className="bg-white rounded-3xl shadow-[0_0_0_1px_rgba(15,23,42,0.05)] p-6">
+                <p className="text-xs font-bold text-[#475569] uppercase tracking-[0.12em] mb-4">
+                  Assessments ({assessments.length} total)
+                </p>
+                <div className="flex flex-col gap-3">
+                  {assessments.map((a: any, i: number) => {
+                    const when = assessedDate(a)
+                    const env = a.environment as string | null
+                    const id = (p: string) => (env ? `${env}_${p}` : '')
+                    const items: [string, string, unknown, string][] = [
+                      ['🏃', 'Endurance', a.endurance_result, id('endurance')],
+                      ['💪', 'Strength', a.strength_reps, id('strength')],
+                      ['⏱️', 'Stamina', a.stamina_result, 'all_stamina'],
+                      ['⚡', 'Mobility', a.mobility_result, id('mobility')],
+                      ['🧘', 'Flexibility', a.flexibility_result, id('flexibility')],
+                      ['💨', 'Speed', a.speed_result, 'all_speed'],
+                      ['🔀', 'Agility', a.agility_result, 'all_agility'],
+                    ]
+                    return (
+                      <div key={a.id ?? i} className="p-4 bg-[#F7F9FB] rounded-2xl">
+                        <div className="flex items-center justify-between mb-2">
+                          <p className="text-sm font-medium text-[#0f172a]">
+                            Assessment #{a.assessment_number ?? assessments.length - i}
+                            {env && <span className="text-[#94a3b8] font-normal"> · {env}</span>}
+                          </p>
+                          <p className="text-xs text-[#94a3b8]">
+                            {when ? when.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          {items.map(([emoji, label, value, testId]) => {
+                            if (value === null || value === undefined || value === '') return null
+                            const n = Number(value)
+                            const shown = testId === 'gym_endurance' && a.endurance_unit !== 'seconds'
+                              ? `${n} min`
+                              : formatResult(testId, n)
+                            return <span key={label} className="text-[#64748b]">{emoji} {label}: {shown}</span>
+                          })}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
             </div>
           )}

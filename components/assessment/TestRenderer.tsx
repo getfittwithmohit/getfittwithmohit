@@ -8,6 +8,7 @@ import {
   EffortLevel,
 } from '@/lib/constants/assessment'
 import { TestResult } from '@/lib/types/forms'
+import { TestTimer } from './TestTimer'
 
 interface Props {
   test: AssessmentTest
@@ -112,6 +113,21 @@ export function TestRenderer({
         )}
       </div>
 
+      {/* Timer for timed tests */}
+      {(test.timerSeconds || test.stopwatch) && (
+        <TestTimer
+          key={test.id}
+          mode={test.stopwatch ? 'stopwatch' : 'countdown'}
+          seconds={test.timerSeconds}
+          color={paramColor}
+          onStop={(secs) => {
+            const first = test.fields[0]
+            const el = first ? fieldRefs.current[first.label] : null
+            if (el) el.value = String(secs)
+          }}
+        />
+      )}
+
       {/* Result fields */}
       <div className="flex flex-col gap-4 mb-5">
         {test.fields.map((field) => (
@@ -123,6 +139,7 @@ export function TestRenderer({
             <input
               ref={(el) => { fieldRefs.current[field.label] = el }}
               type="number"
+              step="any"
               placeholder={field.placeholder}
               defaultValue={
                 existingResult?.fields[field.label] || ''

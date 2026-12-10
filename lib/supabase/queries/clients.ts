@@ -295,11 +295,13 @@ export async function getClientProgress(clientId: string) {
       .eq('client_id', clientId)
       .maybeSingle(),
 
+    // assessments has no created_at column — ordering by it made this
+    // query fail, so the coach profile never showed any assessments
     supabase
       .from('assessments')
       .select('*')
       .eq('client_id', clientId)
-      .order('created_at', { ascending: false }),
+      .order('assessed_at', { ascending: false, nullsFirst: false }),
 
     supabase
       .from('hormonal_health')

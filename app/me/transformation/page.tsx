@@ -5,7 +5,9 @@ import { useEffect, useState } from 'react'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 import { useClient } from '@/hooks/useClient'
 import { Icon } from '@/components/ui/Icon'
-import { Card, Group, LargeTitle, Row, Screen, SectionTitle, T, ScreenSkeleton } from '@/components/ui/ios'
+import { Badge, Card, Group, LargeTitle, Row, Screen, SectionTitle, T, ScreenSkeleton } from '@/components/ui/ios'
+import { FitnessRadar } from '@/components/assessment/FitnessRadar'
+import { ASSESSMENT_EVERY_DAYS, daysSinceLast, getAssessments, type AssessmentRow } from '@/lib/assessment/progress'
 import { supabase } from '@/lib/supabase/client'
 import { getTransformationReport, type TransformationReportData } from '@/lib/supabase/queries/transformationReport'
 import { TransformationReport } from '@/components/reports/TransformationReport'
@@ -27,6 +29,7 @@ export default function TransformationPage() {
   const [report, setReport] = useState<TransformationReportData | null | undefined>(undefined)
   const [body, setBody] = useState<{ height: number | null; waist: number | null }>({ height: null, waist: null })
   const [photos, setPhotos] = useState<Photos | undefined>(undefined)
+  const [assessments, setAssessments] = useState<AssessmentRow[] | null>(null)
 
   useEffect(() => {
     if (checking || loading || !client) return
@@ -45,6 +48,10 @@ export default function TransformationPage() {
         })
       })
       .catch(() => {})
+
+    getAssessments(client.id)
+      .then((rows) => { if (!cancelled) setAssessments(rows) })
+      .catch((e) => { console.error('Assessments:', e); if (!cancelled) setAssessments([]) })
 
     getPhotoSets(client.id)
       .then(async (sets) => {
@@ -119,9 +126,30 @@ export default function TransformationPage() {
         )
       )}
 
-      <SectionTitle>Baseline</SectionTitle>
+      <SectionTitle>Fitness</SectionTitle>
+      {assessments && assessments.length > 0 && <FitnessRadar rows={assessments} />}
       <Group>
-        <Row icon="activity" title="Fitness assessment" subtitle="Your fitness baseline" href="/assessment" last />
+        {(() => {
+          const since = assessments ? daysSinceLast(assessments) : null
+          const due = since === null || since >= ASSESSMENT_EVERY_DAYS
+          const subtitle = assessments === null
+            ? '7 parameters · every 2 weeks'
+            : since === null
+              ? 'Set your baseline · 7 tests · about 30 min'
+              : due
+                ? '7 tests · about 30 min'
+                : `Next one in ${ASSESSMENT_EVERY_DAYS - since} day${ASSESSMENT_EVERY_DAYS - since === 1 ? '' : 's'}`
+          return (
+            <Row
+              icon="activity"
+              title="Fitness assessment"
+              subtitle={subtitle}
+              href="/assessment"
+              trailing={assessments !== null && due ? <Badge>Due</Badge> : undefined}
+              last
+            />
+          )
+        })()}
       </Group>
     </Screen>
   )

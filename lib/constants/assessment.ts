@@ -1,5 +1,15 @@
 export type Environment = 'gym' | 'home' | 'hotel' | 'outdoor'
-export type Parameter = 'Endurance' | 'Strength' | 'Flexibility' | 'Mobility'
+export type Parameter =
+  | 'Endurance'
+  | 'Strength'
+  | 'Stamina'
+  | 'Mobility'
+  | 'Flexibility'
+  | 'Speed'
+  | 'Agility'
+
+// The seven PEAK fitness parameters, in the order they appear on the radar
+export const PARAMETERS: Parameter[] = ['Endurance', 'Strength', 'Stamina', 'Mobility', 'Flexibility', 'Speed', 'Agility']
 export type EffortLevel = 'Easy' | 'Moderate' | 'Hard'
 
 export interface TestField {
@@ -15,6 +25,10 @@ export interface AssessmentTest {
   instructions: string[]
   tip: string
   fields: TestField[]
+  // Timed tests get a countdown timer with a beep at the end
+  timerSeconds?: number
+  // Hold tests get a stopwatch that fills in the first field when stopped
+  stopwatch?: boolean
 }
 
 export interface EnvironmentProtocol {
@@ -23,6 +37,60 @@ export interface EnvironmentProtocol {
   description: string
   tests: AssessmentTest[]
 }
+
+// Stamina, Speed and Agility: the same test in every environment, so results
+// stay comparable when a client trains in a hotel one fortnight and at home
+// the next.
+const SHARED_TESTS: AssessmentTest[] = [
+  {
+    id: 'all_stamina',
+    parameter: 'Stamina',
+    name: 'Forearm Plank Hold',
+    instructions: [
+      'Forearms on the floor, elbows under shoulders',
+      'Body in one straight line from head to heels — squeeze glutes and core',
+      'Start the timer and hold as long as you can',
+      'Stop when your hips sag or lift — record your time',
+    ],
+    tip: 'Form over time. The moment your back sags, the test is over.',
+    fields: [
+      { label: 'Hold time', placeholder: 'e.g. 75', unit: 'seconds' },
+    ],
+    stopwatch: true,
+  },
+  {
+    id: 'all_speed',
+    parameter: 'Speed',
+    name: '30-Second High Knees',
+    instructions: [
+      'Stand tall, arms bent at 90°',
+      'Drive your knees up to hip height, as fast as you can',
+      'Count every time your RIGHT knee comes up',
+      'Go for the full 30 seconds — stop at the beep',
+    ],
+    tip: 'Knees to hip height. Low knees don\'t count.',
+    fields: [
+      { label: 'Right-knee count', placeholder: 'e.g. 45', unit: 'reps' },
+    ],
+    timerSeconds: 30,
+  },
+  {
+    id: 'all_agility',
+    parameter: 'Agility',
+    name: '30-Second Line Hops',
+    instructions: [
+      'Put a line on the floor — tape, a towel edge or a tile line',
+      'Feet together, stand to one side of the line',
+      'Hop side to side over the line as fast as you can',
+      'Each landing counts as 1 hop — stop at the beep',
+    ],
+    tip: 'Light and quick on the balls of your feet. Touching the line doesn\'t count.',
+    fields: [
+      { label: 'Total hops', placeholder: 'e.g. 50', unit: 'hops' },
+    ],
+    timerSeconds: 30,
+  },
+]
 
 export const ASSESSMENT_PROTOCOLS: Record<Environment, EnvironmentProtocol> = {
   gym: {
@@ -91,6 +159,7 @@ export const ASSESSMENT_PROTOCOLS: Record<Environment, EnvironmentProtocol> = {
           { label: 'Hold time', placeholder: 'e.g. 45', unit: 'seconds' },
         ],
       },
+      ...SHARED_TESTS,
     ],
   },
 
@@ -159,6 +228,7 @@ export const ASSESSMENT_PROTOCOLS: Record<Environment, EnvironmentProtocol> = {
           { label: 'Hold time', placeholder: 'e.g. 38', unit: 'seconds' },
         ],
       },
+      ...SHARED_TESTS,
     ],
   },
 
@@ -226,6 +296,7 @@ export const ASSESSMENT_PROTOCOLS: Record<Environment, EnvironmentProtocol> = {
           { label: 'Distance from toe to wall at limit', placeholder: 'e.g. 4.5', unit: 'inches' },
         ],
       },
+      ...SHARED_TESTS,
     ],
   },
 
@@ -291,6 +362,7 @@ export const ASSESSMENT_PROTOCOLS: Record<Environment, EnvironmentProtocol> = {
           { label: 'Hold time', placeholder: 'e.g. 52', unit: 'seconds' },
         ],
       },
+      ...SHARED_TESTS,
     ],
   },
 }
@@ -300,6 +372,9 @@ export const PARAMETER_COLORS: Record<Parameter, string> = {
   Strength: '#ef4444',
   Flexibility: '#22c55e',
   Mobility: '#a855f7',
+  Stamina: '#f59e0b',
+  Speed: '#ec4899',
+  Agility: '#14b8a6',
 }
 
 export const EFFORT_OPTIONS: EffortLevel[] = ['Easy', 'Moderate', 'Hard']
