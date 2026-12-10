@@ -215,9 +215,18 @@ export interface Database {
           strength_pain: string | null
           flexibility_pain: string | null
           mobility_pain: string | null
+          stamina_result: number | null
+          speed_result: number | null
+          agility_result: number | null
+          stamina_effort: string | null
+          speed_effort: string | null
+          agility_effort: string | null
+          stamina_pain: string | null
+          speed_pain: string | null
+          agility_pain: string | null
           coach_notes: string | null
         }
-        Insert: Omit<Database['public']['Tables']['assessments']['Row'], 'id' | 'assessed_at'>
+        Insert: Omit<Database['public']['Tables']['assessments']['Row'], 'id' | 'assessed_at' | 'coach_notes'> & { assessed_at?: string; coach_notes?: string | null }
         Update: Partial<Database['public']['Tables']['assessments']['Insert']>
       }
       progress_photos: {

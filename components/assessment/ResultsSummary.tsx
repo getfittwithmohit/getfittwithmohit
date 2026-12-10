@@ -23,6 +23,12 @@ interface ResultCardProps {
 function ResultCard({ result, test }: ResultCardProps) {
   const color = PARAMETER_COLORS[result.parameter as Parameter]
   const mainField = Object.entries(result.fields)[0]
+  // The gym mile has minutes + seconds: show it as 9:45, not just "9"
+  const values = Object.values(result.fields)
+  const shown =
+    result.testId === 'gym_endurance' && (values[0] || values[1])
+      ? `${values[0] || '0'}:${String(values[1] || '0').padStart(2, '0')}`
+      : mainField?.[1] || '–'
 
   const effortColors: Record<string, string> = {
     Easy: 'text-emerald-600 bg-emerald-50',
@@ -47,7 +53,7 @@ function ResultCard({ result, test }: ResultCardProps) {
         <div className="text-right">
           {mainField && (
             <p className="m-0 text-[26px] leading-none font-extrabold tracking-tight mb-1" style={{ color }}>
-              {mainField[1] || '–'}
+              {shown}
             </p>
           )}
           {result.effort && (

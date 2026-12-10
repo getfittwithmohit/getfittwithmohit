@@ -12,6 +12,7 @@ import {
   Environment,
 } from '@/lib/constants/assessment'
 import { TestResult } from '@/lib/types/forms'
+import { buildAssessmentRow } from '@/lib/assessment/row'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 import { PageLoader } from '@/components/ui/PageLoader'
@@ -68,70 +69,46 @@ export default function AssessmentPage() {
   }
 
   const handleSubmit = async () => {
-  setSubmitting(true)
-  try {
-    // Get current client automatically from auth
-    const { data: { user } } = await supabase.auth.getUser()
+    setSubmitting(true)
+    try {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) throw new Error('You’re signed out. Sign in again and retry — your results are kept.')
 
-    let clientId = null
-    if (user) {
-      const { data: client } = await supabase
+      const { data: client, error: clientError } = await supabase
         .from('clients')
         .select('id')
         .eq('auth_user_id', user.id)
         .single()
-      clientId = client?.id || null
+      if (clientError || !client) throw new Error('Couldn’t find your client profile. Message Coach Mohit.')
+
+      const { count, error: countError } = await supabase
+        .from('assessments')
+        .select('id', { count: 'exact', head: true })
+        .eq('client_id', client.id)
+      if (countError) throw countError
+
+      const row = buildAssessmentRow(data.environment, data.results)
+
+      const { error: insertError } = await supabase.from('assessments').insert({
+        client_id: client.id,
+        assessment_number: (count || 0) + 1,
+        assessed_at: new Date().toISOString(),
+        environment: data.environment,
+        ...row,
+      })
+      if (insertError) throw insertError
+
+      reset()
+      setSubmitted(true)
+    } catch (error: unknown) {
+      // Results stay in the store, so the client can simply retry
+      console.error('Assessment error:', error)
+      const msg = error instanceof Error && error.message ? error.message : ''
+      toast(msg.startsWith('You’re') || msg.startsWith('Couldn’t') ? msg : 'Couldn’t save your assessment — your results are kept. Check your connection and tap Submit again.')
+    } finally {
+      setSubmitting(false)
     }
-
-    const endurance = data.results.find((r) => r.parameter === 'Endurance')
-    const strength = data.results.find((r) => r.parameter === 'Strength')
-    const flexibility = data.results.find((r) => r.parameter === 'Flexibility')
-    const mobility = data.results.find((r) => r.parameter === 'Mobility')
-
-    const getFirstField = (result: TestResult | undefined) => {
-      if (!result) return null
-      const val = Object.values(result.fields)[0]
-      return parseFloat(val) || null
-    }
-    // Count existing assessments
-let assessmentNumber = 1
-if (clientId) {
-  const { count } = await supabase
-    .from('assessments')
-    .select('id', { count: 'exact' })
-    .eq('client_id', clientId)
-
-  assessmentNumber = (count || 0) + 1
-}
-
-    await supabase.from('assessments').insert({
-      client_id: clientId,
-      assessment_number: assessmentNumber,
-      environment: data.environment,
-      endurance_result: getFirstField(endurance),
-      endurance_unit: endurance ? Object.keys(endurance.fields)[0] : null,
-      strength_reps: getFirstField(strength),
-      flexibility_result: getFirstField(flexibility),
-      mobility_result: getFirstField(mobility),
-      endurance_effort: endurance?.effort || null,
-      strength_effort: strength?.effort || null,
-      flexibility_effort: flexibility?.effort || null,
-      mobility_effort: mobility?.effort || null,
-      endurance_pain: endurance?.pain || null,
-      strength_pain: strength?.pain || null,
-      flexibility_pain: flexibility?.pain || null,
-      mobility_pain: mobility?.pain || null,
-    })
-
-    reset()
-    setSubmitted(true)
-  } catch (error: any) {
-    console.error('Assessment error:', error)
-    toast('Something went wrong. Please try again.')
-  } finally {
-    setSubmitting(false)
   }
-}
 
   if (submitted) {
     return (
@@ -146,7 +123,7 @@ if (clientId) {
     <FormShell
       eyebrow="Bi-weekly assessment"
       title={screen === 'results' ? 'Your results' : screen === 'test' && currentTest ? `${currentTest.parameter} test` : 'Where are you training?'}
-      subtitle={screen === 'environment' ? 'Self-administered · 20–30 minutes · every 2 weeks' : undefined}
+      subtitle={screen === 'environment' ? 'Self-administered · 7 tests · about 30 minutes · every 2 weeks' : undefined}
       progress={screen === 'test' ? { current: data.currentTestIndex + 1, total: tests.length, label: `Test ${data.currentTestIndex + 1} of ${tests.length}${protocol ? ` · ${protocol.label}` : ''}` } : undefined}
       stepKey={screen === 'test' ? `t${data.currentTestIndex}` : screen}
     >
@@ -160,6 +137,7 @@ if (clientId) {
 
         {screen === 'test' && currentTest && (
           <TestRenderer
+            key={currentTest.id}
             test={currentTest}
             testNumber={data.currentTestIndex + 1}
             totalTests={tests.length}
