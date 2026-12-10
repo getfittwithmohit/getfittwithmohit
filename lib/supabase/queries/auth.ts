@@ -1,19 +1,14 @@
 import { supabase } from '@/lib/supabase/client'
-
-function calcLiveWeek(startDate: string): number {
-  const start = new Date(startDate)
-  const today = new Date()
-  const diff = Math.floor(
-    (today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24 * 7)
-  )
-  return Math.max(1, diff + 1)
-}
+import { programmeWeek } from '@/lib/utils/programmeWeek'
+import { getClientBreaks } from '@/lib/supabase/queries/breaks'
 
 async function refreshCurrentWeek(client: any) {
   // Only auto-correct active programme phases, never Onboarding
   if (!client?.start_date || client.phase === 'Onboarding') return client
 
-  const liveWeek = calcLiveWeek(client.start_date)
+  // Break weeks don't count (Pause / Resume on the client profile)
+  const breaks = await getClientBreaks(client.id).catch(() => [])
+  const liveWeek = programmeWeek(client.start_date, breaks)
   if (liveWeek !== client.current_week) {
     await supabase
       .from('clients')

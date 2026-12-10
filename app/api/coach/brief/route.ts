@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { AuthError, authErrorResponse, requireCoach } from '@/lib/supabase/serverAuth'
 import { calcCurrentWeek } from '@/lib/supabase/queries/clients'
+import { fetchBreaks } from '@/lib/breaks/fetch'
 import { addDaysIST, todayIST } from '@/lib/utils/istDate'
 import { buildFacts } from '@/lib/brief/facts'
 import { writeBrief } from '@/lib/brief/write'
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest) {
     ])
 
     const currentWeek =
-      client.phase === 'Onboarding' || !client.start_date ? client.current_week || 1 : calcCurrentWeek(client.start_date)
+      client.phase === 'Onboarding' || !client.start_date ? client.current_week || 1 : calcCurrentWeek(client.start_date, (await fetchBreaks(db, [clientId])).get(clientId))
     const lastCall = calls.find((c) => c.discussed || c.changes || c.next_focus) || null
 
     const facts = buildFacts({

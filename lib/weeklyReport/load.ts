@@ -4,6 +4,8 @@
 // from gfm_leaderboard() called as the signed-in coach.
 
 import { createClient } from '@supabase/supabase-js'
+import { fetchBreaks } from '@/lib/breaks/fetch'
+import { isOnBreak } from '@/lib/utils/programmeWeek'
 import { createClient as createSessionClient } from '@/lib/supabase/server'
 import { addDaysIST, istDate, todayIST } from '@/lib/utils/istDate'
 import { shortName, tierFor, type LeaderboardEntry, type ReportPeriod, type WeeklyReport } from './build'
@@ -43,10 +45,11 @@ export async function loadWeeklyReports(period: ReportPeriod) {
   const { today, weekStart, weekEnd } = weekBounds(period)
   const lastDay = period === 'week' ? today : weekEnd
 
-  const [clientRes, dailyRes, weeklyRes] = await Promise.all([
+  const [clientRes, dailyRes, weeklyRes, breaks] = await Promise.all([
     db.from('clients').select('id, full_name, email, phone, status, start_date').order('full_name'),
     db.from('daily_checkins').select('*').gte('checkin_date', weekStart).lte('checkin_date', weekEnd),
     db.from('weekly_checkins').select('client_id, submitted_at, weight_kg').order('submitted_at', { ascending: true }),
+    fetchBreaks(db),
   ])
   if (clientRes.error) fail('Could not load clients', clientRes.error)
   if (dailyRes.error) fail('Could not load daily check-ins', dailyRes.error)
@@ -85,12 +88,14 @@ export async function loadWeeklyReports(period: ReportPeriod) {
     const byDate = new Map(rows.map((r) => [r.checkin_date as string, r]))
 
     // Days the client could have checked in: from the later of Monday and
-    // their start date, up to yesterday — plus today if already done.
+    // their start date, up to yesterday — plus today if already done. Days
+    // on a break (Pause / Resume) don't count.
     const startDate = c.start_date ? String(c.start_date).slice(0, 10) : null
     const from = startDate && startDate > weekStart ? startDate : weekStart
     const days: string[] = []
     for (let day = from; day <= lastDay; day = addDaysIST(day, 1)) {
       if (day === today && !byDate.has(day)) continue
+      if (isOnBreak(breaks.get(c.id), day)) continue
       days.push(day)
     }
     const counted = rows.filter((r) => days.includes(r.checkin_date))

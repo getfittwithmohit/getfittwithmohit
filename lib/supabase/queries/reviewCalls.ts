@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { calcCurrentWeek } from '@/lib/supabase/queries/clients'
+import { fetchBreaks } from '@/lib/breaks/fetch'
 
 // These queries only run from API routes that have already verified the
 // caller is the coach (see requireCoach() in lib/supabase/serverAuth.ts),
@@ -64,7 +65,7 @@ export async function getReviewCallsForClient(clientId: string) {
   const rawWeek =
     client.phase === 'Onboarding' || !client.start_date
       ? client.current_week
-      : calcCurrentWeek(client.start_date)
+      : calcCurrentWeek(client.start_date, (await fetchBreaks(supabase, [clientId])).get(clientId))
 
   const totalWeeks = Math.min(rawWeek, client.program_duration_weeks)
 

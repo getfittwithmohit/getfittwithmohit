@@ -1,5 +1,6 @@
 import { addDaysIST, istDate } from '@/lib/utils/istDate'
 import { isoWeekday } from '@/lib/utils/workouts'
+import { restartDate, type ClientBreak } from '@/lib/utils/programmeWeek'
 
 // "Who needs me today": an automatic risk score per client from the last 7
 // days, worked out live (no cron), with the reasons and a WhatsApp message
@@ -15,7 +16,8 @@ import { isoWeekday } from '@/lib/utils/workouts'
 //   Low energy (avg ≤ 4) or sleep (avg < 6 h) ........... 10
 //   You flagged them red / amber ................... 30 / 15
 // 40+ = red (at risk), 20+ = amber (attention), else green.
-// New clients get 3 days' grace on check-in rules.
+// New clients get 3 days' grace on check-in rules, and so do clients just
+// back from a break (counted from the day they came back).
 
 export type Tier = 'red' | 'amber' | 'green'
 export type ReasonKind = 'support' | 'silent' | 'missed' | 'workouts' | 'weekly' | 'weight' | 'wellbeing' | 'flag'
@@ -45,6 +47,7 @@ export interface NeedsInput {
   workoutDays: { client_id: string; completed_at: string }[] // completed app workouts, last 7 days
   plans: { client_id: string; sessions_per_week: number | null }[] // active plans
   weekly: { client_id: string; week_number: number | null; weight_kg: number | string | null; submitted_at: string | null }[]
+  breaks?: Map<string, ClientBreak[]>
 }
 
 export const RED = 40
@@ -80,7 +83,8 @@ export function computeNeeds(input: NeedsInput): ClientNeed[] {
     if ((c.status || 'active') !== 'active') continue
     const name = c.full_name || 'Client'
     const firstName = name.trim().split(/\s+/)[0]
-    const start = c.start_date ? c.start_date.slice(0, 10) : null
+    const start = restartDate(c.start_date, input.breaks?.get(c.id), today)
+    const back = start && c.start_date && start > c.start_date.slice(0, 10) // just back from a break
     const graceOver = !start || start <= addDaysIST(today, -3)
     const reasons: Reason[] = []
     const add = (kind: ReasonKind, points: number, text: string) => reasons.push({ kind, points, text })
@@ -94,11 +98,12 @@ export function computeNeeds(input: NeedsInput): ClientNeed[] {
 
     // Daily check-ins
     const rows = daily.get(c.id) || []
-    const dates = new Set(rows.map((r) => r.checkin_date))
+    // Check-ins from before a break don't count as recent
+    const dates = new Set(rows.map((r) => r.checkin_date).filter((d) => !back || d >= start!))
     if (graceOver) {
       const last = [...dates].sort().at(-1) || null
       if (!last) {
-        add('silent', 35, 'No daily check-in yet')
+        add('silent', 35, back ? 'No daily check-in since coming back from the break' : 'No daily check-in yet')
       } else if (!dates.has(today)) {
         const gap = Math.round((Date.parse(today) - Date.parse(last)) / 86400000) - 1 // full days missed
         if (gap >= 3) add('silent', 35, `No check-in for ${gap} days`)

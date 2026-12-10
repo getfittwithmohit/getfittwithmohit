@@ -3,6 +3,7 @@ import { getActivePlan, getIdentityStatement, getLogs } from '@/lib/supabase/que
 import { getTodayIdea } from '@/lib/supabase/queries/peakIdeas'
 import { getClientXp } from '@/lib/supabase/queries/dailyCheckin'
 import { checkinStreak, STREAK_LOOKBACK_DAYS } from '@/lib/checkin/streak'
+import { getClientBreaks } from '@/lib/supabase/queries/breaks'
 import { isoWeekday, todaysSession } from '@/lib/utils/workouts'
 import { addDaysIST, istDate, todayIST } from '@/lib/utils/istDate'
 import type { IconName } from '@/components/ui/Icon'
@@ -66,7 +67,7 @@ const settle = async <T,>(p: Promise<T>): Promise<T | null> => {
 export async function loadToday(client: { id: string; current_week: number; phase?: string }): Promise<TodayData> {
   const today = todayIST()
 
-  const [ritualRow, idea, plan, logs, checkins, xp, meals, setup, eat, identity] = await Promise.all([
+  const [ritualRow, idea, plan, logs, checkins, xp, meals, setup, eat, identity, breaks] = await Promise.all([
     settle(Promise.resolve(supabase.from('daily_rituals').select('completed_at').eq('client_id', client.id).eq('date', today).maybeSingle()).then((r) => r.data)),
     settle(getTodayIdea(client.id)),
     settle(getActivePlan(client.id)),
@@ -77,6 +78,7 @@ export async function loadToday(client: { id: string; current_week: number; phas
     settle(loadSetupItems(client)),
     settle(loadEat(today)),
     settle(getIdentityStatement(client.id)),
+    settle(getClientBreaks(client.id)),
   ])
 
   const steps: TodayStep[] = []
@@ -126,7 +128,7 @@ export async function loadToday(client: { id: string; current_week: number; phas
     done: !!checkins?.some((c) => c.checkin_date === today),
   })
 
-  const streak = checkins ? checkinStreak(checkins, today) : 0
+  const streak = checkins ? checkinStreak(checkins, today, breaks) : 0
   const xpToday = (xp || []).filter((e) => e.event_date === today).reduce((s, e) => s + e.points, 0)
   const totalXp = (xp || []).reduce((s, e) => s + e.points, 0)
   const days = new Set((checkins || []).map((c) => c.checkin_date))

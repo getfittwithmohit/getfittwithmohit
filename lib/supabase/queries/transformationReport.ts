@@ -1,11 +1,14 @@
 import { supabase } from '@/lib/supabase/client'
 import { linearRegression } from '@/lib/utils/regression'
 import { detectMilestones } from '@/lib/utils/milestones'
+import { getClientBreaks } from '@/lib/supabase/queries/breaks'
+import { breakDaysBetween } from '@/lib/utils/programmeWeek'
+import { istDate } from '@/lib/utils/istDate'
 
 const MAX_REASONABLE_STEPS = 50000
 
 export async function getTransformationReport(clientId: string) {
-  const [clientRes, checkinsRes] = await Promise.all([
+  const [clientRes, checkinsRes, breaks] = await Promise.all([
     supabase
       .from('clients')
       .select('full_name, gender, start_date, current_week, phase, body_metrics(weight_kg, target_weight_kg, primary_goal)')
@@ -17,6 +20,7 @@ export async function getTransformationReport(clientId: string) {
       .select('week_number, submitted_at, weight_kg, daily_steps, workouts_completed, nutrition_adherence, energy_level, sleep_quality, stress_level')
       .eq('client_id', clientId)
       .order('week_number', { ascending: true }),
+    getClientBreaks(clientId).catch(() => []),
   ])
 
   const client = clientRes.data as any
@@ -87,9 +91,11 @@ export async function getTransformationReport(clientId: string) {
     ? new Date(Math.max(...allDates.map((d) => d.getTime())))
     : new Date(latestCheckin.submitted_at)
 
+  // Break days (Pause / Resume) don't count as coaching days
+  const breakDays = breakDaysBetween(breaks, istDate(firstDate), istDate(lastDate))
   const durationDays: number = Math.max(
     1,
-    Math.round((lastDate.getTime() - firstDate.getTime()) / (1000 * 60 * 60 * 24))
+    Math.round((lastDate.getTime() - firstDate.getTime()) / (1000 * 60 * 60 * 24)) - breakDays
   )
 
   const adherenceScores: number[] = checkins
@@ -180,6 +186,7 @@ export async function getTransformationReport(clientId: string) {
     startDate: firstDate,
     endDate: lastDate,
     durationDays,
+    breakDays,
     startWeight,
     currentWeight,
     totalChange,

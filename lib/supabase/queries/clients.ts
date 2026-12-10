@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase/client'
+import { programmeWeek, type ClientBreak } from '@/lib/utils/programmeWeek'
 
 // Fetch all clients with their latest metrics
 export async function getAllClients() {
@@ -140,15 +141,10 @@ export async function addClient(payload: {
   return data
 }
 
-// Calculate week number from start date
-export function calcCurrentWeek(startDate: string): number {
-  if (!startDate) return 1
-  const start = new Date(startDate)
-  const today = new Date()
-  const diff = Math.floor(
-    (today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24 * 7)
-  )
-  return Math.max(1, diff + 1)
+// Calculate week number from start date. Pass the client's breaks so break
+// weeks are left out (see lib/utils/programmeWeek.ts).
+export function calcCurrentWeek(startDate: string, breaks?: ClientBreak[] | null): number {
+  return programmeWeek(startDate, breaks)
 }
 
 export async function updateClientPhase(

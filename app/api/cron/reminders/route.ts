@@ -4,6 +4,7 @@ import { addDaysIST, todayIST } from '@/lib/utils/istDate'
 import { isoWeekday } from '@/lib/utils/workouts'
 import { checkinStreak } from '@/lib/checkin/streak'
 import { calcCurrentWeek } from '@/lib/supabase/queries/clients'
+import { fetchBreaks } from '@/lib/breaks/fetch'
 
 // Phone reminders. Called every 15 minutes by a Supabase scheduled job
 // (supabase/phase3_reminders.sql) with "Authorization: Bearer <CRON_SECRET>".
@@ -64,6 +65,8 @@ export async function GET(req: NextRequest) {
     if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 })
   }
 
+  const breaks = await fetchBreaks(admin, ids)
+
   const settingsBy = new Map((settings.data || []).map((s) => [s.client_id as string, s]))
   const ritualDone = new Set((rituals.data || []).filter((r) => r.completed_at).map((r) => r.client_id as string))
   const checkinsBy = new Map<string, { checkin_date: string; submitted_at: string }[]>()
@@ -82,7 +85,7 @@ export async function GET(req: NextRequest) {
     const first = (c.full_name || 'there').trim().split(/\s+/)[0]
     const rows = checkinsBy.get(c.id) || []
     const checkedIn = rows.some((r) => r.checkin_date === today)
-    const streak = checkinStreak(rows, today)
+    const streak = checkinStreak(rows, today, breaks.get(c.id))
 
     const todo: [Kind, PushPayload][] = []
     if (s.morning_on && due(String(s.morning_time)) && !ritualDone.has(c.id)) {
@@ -110,7 +113,7 @@ export async function GET(req: NextRequest) {
       }])
     }
     if (sunday && s.weekly_on && due(WEEKLY) && c.start_date) {
-      const week = calcCurrentWeek(String(c.start_date))
+      const week = calcCurrentWeek(String(c.start_date), breaks.get(c.id))
       const done = (weeklies.data || []).some((w) => w.client_id === c.id && w.week_number === week)
       if (!done) {
         todo.push(['weekly', {
