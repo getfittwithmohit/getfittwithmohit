@@ -25,6 +25,41 @@ type Mode = 'core' | 'full'
 const LISTEN_SECONDS = 300
 const POSITION_KEY = 'gfm-secret-position'
 
+// Recordings: iPhones record MP4/AAC, Chrome/Android record WebM/Opus.
+// Older recordings were all saved labelled as WebM, which Safari refuses to
+// play, so the real format is read from the file's first bytes and the audio
+// is handed to the player with the right label.
+function recorderMimeType(): string {
+  if (typeof MediaRecorder === 'undefined') return ''
+  for (const t of ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']) {
+    if (MediaRecorder.isTypeSupported?.(t)) return t
+  }
+  return ''
+}
+
+function extFor(mime: string): string {
+  if (mime.includes('mp4') || mime.includes('aac')) return 'm4a'
+  if (mime.includes('ogg')) return 'ogg'
+  return 'webm'
+}
+
+async function playableRecordingUrl(signedUrl: string): Promise<string> {
+  try {
+    const res = await fetch(signedUrl)
+    if (!res.ok) return signedUrl
+    const buf = await res.arrayBuffer()
+    const b = new Uint8Array(buf.slice(0, 12))
+    const isMp4 = b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70 // 'ftyp'
+    const isWebm = b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3
+    const isOgg = b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53 // 'OggS'
+    const type = isMp4 ? 'audio/mp4' : isWebm ? 'audio/webm' : isOgg ? 'audio/ogg' : res.headers.get('content-type') || ''
+    return URL.createObjectURL(new Blob([buf], { type }))
+  } catch (err) {
+    console.error('Could not prepare affirmation recording:', err)
+    return signedUrl
+  }
+}
+
 function savedPosition(): number {
   try { return Number(localStorage.getItem(POSITION_KEY)) || 0 } catch { return 0 }
 }
@@ -127,7 +162,7 @@ export default function RitualPage() {
         const { data: urlData } = await supabase.storage
           .from('affirmations')
           .createSignedUrl(affRes.data.audio_path, 60 * 60 * 8)
-        if (urlData?.signedUrl) setAffirmationUrl(urlData.signedUrl)
+        if (urlData?.signedUrl) setAffirmationUrl(await playableRecordingUrl(urlData.signedUrl))
       }
 
       setLoading(false)
@@ -257,7 +292,8 @@ export default function RitualPage() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       chunksRef.current = []
-      const mr = new MediaRecorder(stream)
+      const mime = recorderMimeType()
+      const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream)
       mediaRecorderRef.current = mr
       mr.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data) }
       mr.start()
@@ -277,12 +313,15 @@ export default function RitualPage() {
     await new Promise<void>(resolve => {
       mr.onstop = async () => {
         try {
-          const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
-          const path = `${client.id}/${Date.now()}.webm`
-          await supabase.storage.from('affirmations').upload(path, blob, { contentType: 'audio/webm' })
+          // Label the file with what the phone actually recorded
+          const type = (mr.mimeType || chunksRef.current[0]?.type || 'audio/webm').split(';')[0]
+          const blob = new Blob(chunksRef.current, { type })
+          const path = `${client.id}/${Date.now()}.${extFor(type)}`
+          const { error: upErr } = await supabase.storage.from('affirmations').upload(path, blob, { contentType: type })
+          if (upErr) throw upErr
           const { data: urlData } = await supabase.storage.from('affirmations').createSignedUrl(path, 60 * 60 * 8)
           const signedUrl = urlData?.signedUrl || ''
-          await supabase.from('affirmations').upsert({
+          const { error: saveErr } = await supabase.from('affirmations').upsert({
             client_id: client.id,
             audio_path: path,
             audio_url: signedUrl,
@@ -290,8 +329,12 @@ export default function RitualPage() {
             is_active: true,
             duration_seconds: recordingTime,
           }, { onConflict: 'client_id' })
-          setAffirmationUrl(signedUrl)
-        } catch (err) { console.error(err) }
+          if (saveErr) throw saveErr
+          setAffirmationUrl(URL.createObjectURL(blob))
+        } catch (err) {
+          console.error('Affirmation recording save failed:', err)
+          toast('Your recording could not be saved. Please try again.')
+        }
         resolve()
       }
       mr.stop()
@@ -399,7 +442,21 @@ export default function RitualPage() {
   return (
     <Screen>
       <audio ref={audioRef} src={AUDIO_URL || undefined} preload="metadata" playsInline />
-      {affirmationUrl && <audio ref={affAudioRef} src={affirmationUrl} />}
+      {affirmationUrl && (
+        <audio
+          ref={affAudioRef}
+          src={affirmationUrl}
+          playsInline
+          onPlay={() => setAffPlaying(true)}
+          onPause={() => setAffPlaying(false)}
+          onEnded={() => setAffPlaying(false)}
+          onError={() => {
+            setAffPlaying(false)
+            console.error('Affirmation audio error:', affAudioRef.current?.error)
+            toast('Your recording could not play on this phone. Please tap Re-record.')
+          }}
+        />
+      )}
 
       <button onClick={() => go('/home')} className="self-start text-[17px] min-h-11 flex items-center gap-0.5 -ml-1" style={{ color: T.teal }}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
@@ -569,8 +626,13 @@ export default function RitualPage() {
                                 onClick={() => {
                                   const audio = affAudioRef.current
                                   if (!audio) return
-                                  if (affPlaying) { audio.pause(); setAffPlaying(false) }
-                                  else { audio.play(); setAffPlaying(true); audio.onended = () => setAffPlaying(false) }
+                                  if (!audio.paused) { audio.pause(); return }
+                                  audio.play().catch((err: unknown) => {
+                                    setAffPlaying(false)
+                                    if (err instanceof Error && err.name === 'AbortError') return
+                                    console.error('Affirmation play failed:', err)
+                                    toast('Your recording could not play on this phone. Please tap Re-record.')
+                                  })
                                 }}
                                 aria-label={affPlaying ? 'Pause' : 'Play'}
                                 className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: T.cyan }}
