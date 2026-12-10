@@ -158,11 +158,29 @@ export default function RitualPage() {
     }
     const onSeeked = () => { lastTimeRef.current = audio.currentTime }
     const onEnded = () => { setIsPlaying(false); setListenedEnough(true); setHeardWhole(true); savePosition(0) }
+    // Keep the button honest: iOS can pause on its own (calls, lock screen,
+    // headphones unplugged), and a failed load must not look like playing.
+    const onPlay = () => setIsPlaying(true)
+    const onPause = () => setIsPlaying(false)
+    const onError = () => {
+      setIsPlaying(false)
+      const code = audio.error?.code
+      console.error('Strangest Secret audio error:', code, audio.error?.message, AUDIO_URL)
+      toast(code === 2
+        ? 'The audio could not load. Check your internet and tap play again.'
+        : 'The audio could not play on this device. Please tell Coach Mohit.')
+    }
+    audio.addEventListener('play', onPlay)
+    audio.addEventListener('pause', onPause)
+    audio.addEventListener('error', onError)
     audio.addEventListener('timeupdate', onTime)
     audio.addEventListener('loadedmetadata', onDuration)
     audio.addEventListener('ended', onEnded)
     audio.addEventListener('seeked', onSeeked)
     return () => {
+      audio.removeEventListener('play', onPlay)
+      audio.removeEventListener('pause', onPause)
+      audio.removeEventListener('error', onError)
       audio.removeEventListener('seeked', onSeeked)
       audio.removeEventListener('timeupdate', onTime)
       audio.removeEventListener('loadedmetadata', onDuration)
@@ -186,8 +204,29 @@ export default function RitualPage() {
   const toggleAudio = () => {
     const audio = audioRef.current
     if (!audio) return
-    if (isPlaying) { audio.pause(); setIsPlaying(false) }
-    else { audio.play(); setIsPlaying(true) }
+    if (!AUDIO_URL) {
+      console.error('NEXT_PUBLIC_STRANGEST_SECRET_URL is not set')
+      toast('The audio is not set up yet. Please tell Coach Mohit.')
+      return
+    }
+    if (!audio.paused) { audio.pause(); return }
+    // iPhones only load audio after a tap, so the saved spot is applied here
+    // as well as on loadedmetadata
+    if (mode === 'core' && audio.currentTime < 1) {
+      const pos = savedPosition()
+      if (pos > 0 && (!audio.duration || pos < audio.duration - 15)) {
+        try { audio.currentTime = pos } catch { /* applied once metadata loads */ }
+      }
+    }
+    audio.play().catch((err: unknown) => {
+      setIsPlaying(false)
+      const name = err instanceof Error ? err.name : ''
+      if (name === 'AbortError') return // paused before it started; not a failure
+      console.error('Strangest Secret play failed:', err)
+      toast(name === 'NotAllowedError'
+        ? 'Your phone blocked the audio. Tap play once more.'
+        : 'The audio could not start. Check your internet and tap play again.')
+    })
   }
 
   const generateAffirmations = async () => {
@@ -359,7 +398,7 @@ export default function RitualPage() {
 
   return (
     <Screen>
-      <audio ref={audioRef} src={AUDIO_URL} preload="metadata" />
+      <audio ref={audioRef} src={AUDIO_URL || undefined} preload="metadata" playsInline />
       {affirmationUrl && <audio ref={affAudioRef} src={affirmationUrl} />}
 
       <button onClick={() => go('/home')} className="self-start text-[17px] min-h-11 flex items-center gap-0.5 -ml-1" style={{ color: T.teal }}>
@@ -462,7 +501,7 @@ export default function RitualPage() {
                               ? <svg viewBox="0 0 24 24" width="22" height="22" fill={T.navy}><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
                               : <svg viewBox="0 0 24 24" width="22" height="22" fill={T.navy}><polygon points="8,5 19,12 8,19" /></svg>}
                           </button>
-                          <button onClick={() => { if (audioRef.current) audioRef.current.currentTime = Math.min(audioDuration, audioRef.current.currentTime + 30) }} className="text-white/70 text-[15px] min-h-11 min-w-11">+30s</button>
+                          <button onClick={() => { if (audioRef.current) audioRef.current.currentTime = Math.min(audioRef.current.duration || Infinity, audioRef.current.currentTime + 30) }} className="text-white/70 text-[15px] min-h-11 min-w-11">+30s</button>
                         </div>
                       </div>
                       <p className="m-0 text-sm text-center" style={{ color: listenedEnough ? '#15803D' : T.ter }}>
