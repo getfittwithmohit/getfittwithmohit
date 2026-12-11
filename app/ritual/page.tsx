@@ -351,7 +351,8 @@ export default function RitualPage() {
           setAffirmationUrl(URL.createObjectURL(blob))
         } catch (err) {
           console.error('Affirmation recording save failed:', err)
-          toast('Your recording could not be saved. Please try again.')
+          const reason = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : ''
+          toast(`Your recording could not be saved. Please try again.${reason ? ` (${reason.slice(0, 120)})` : ''}`)
         }
         resolve()
       }
