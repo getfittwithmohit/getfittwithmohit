@@ -15,7 +15,8 @@
 //
 // Never ask when: not active, on a break, "Who needs you today" has them amber
 // or red (missed check-ins, support request, low energy, workouts off plan,
-// your own flag), or they were asked in the last 14 days.
+// your own flag), they were asked in the last 14 days, or it's before
+// QUIET_UNTIL (the 18 Dec broadcast).
 
 export type Stage = 'early' | 'first_win' | 'momentum' | 'transformation' | 'renewal'
 export type AskStatus = 'asked' | 'referred' | 'not_now'
@@ -31,6 +32,10 @@ export const STAGE_META: Record<Stage, { label: string; emoji: string; color: st
 }
 
 export const ASK_COOLDOWN_DAYS = 14
+
+// The referral offer went to every client as a broadcast on 18 Dec 2026.
+// No personal asks until this date, so nobody gets one right on top of it.
+export const QUIET_UNTIL = '2027-01-01T00:00:00+05:30'
 
 export interface ClientFacts {
   clientId: string
@@ -111,6 +116,7 @@ export function computeMoments(facts: ClientFacts[], asks: PastAsk[], now: Date 
   for (const a of asks) byClient.set(a.client_id, [...(byClient.get(a.client_id) || []), a])
 
   const out: ReferralMoment[] = []
+  if (now.getTime() < Date.parse(QUIET_UNTIL)) return out
   for (const f of facts) {
     if (!f.active || f.onBreak) continue
     if (f.needsTier === 'red' || f.needsTier === 'amber') continue
@@ -150,24 +156,26 @@ function winLine(f: ClientFacts): string | null {
 }
 
 // Warm WhatsApp draft for the stage. Mohit can edit it before sending.
-// Rewards (1 month extra or 20% off) are only mentioned from the first win on.
+// Every client got the referral offer as a broadcast on 18 Dec 2026, so these
+// are personal follow-ups to it, in his words, not a fresh pitch.
+const OFFER = `Just a reminder of my referral offer: for every person who enrols, you choose *30 days of FREE 1:1 coaching* or *20% OFF your next renewal* 🎁`
+
 export function referralMessage(stage: Stage, name: string, f: ClientFacts): string {
   const win = winLine(f)
-  const reward = `As a thank you, if they join you get 1 extra month free or 20% off your next renewal 🎁`
   switch (stage) {
     case 'early':
-      return `Hey ${name} 👋 ${f.streak} days of check-ins in a row, love the consistency! 🔥\n\nQuick question: who in your life would love to feel like this too? A friend, colleague or family member who keeps saying “I need to start”?\n\nNo pressure at all. Just send me their name and I’ll take it from there 🙏`
+      return `Hey ${name} 👋 ${f.streak} days of check-ins in a row. Love this consistency! 🔥\n\nYou’re already feeling the difference, right? Who in your circle would love to feel like this too?\n\n${OFFER}\n\nJust send me their name and I’ll take it from there 🙏`
     case 'first_win':
-      return `Hey ${name} 🔥 ${win ? `${win}. That’s real, and you earned it.` : `${f.streak} days without missing a check-in. That’s real discipline.`}\n\nWho’s one person who keeps telling you they need to start? I’d love to help them the way we’re working together.\n\n${reward}\n\nJust share their name and number and I’ll reach out personally 🙏`
+      return `Hey ${name} 🔥 ${win ? `${win}. That’s real, and you earned it.` : `${f.streak} days without missing a check-in. That’s real discipline.`}\n\nThink of one person who keeps saying “I need to start”. Your result is the proof they need.\n\n${OFFER}\n\nShare their name and number and I’ll reach out personally 💪`
     case 'momentum': {
       const a = f.bestAssessment && f.bestAssessment.score >= 110 ? `your ${f.bestAssessment.parameter.toLowerCase()} is up ${f.bestAssessment.score - 100}% since your first assessment` : null
       const line = [win, a].filter(Boolean).join(', and ')
-      return `Hey ${name} 💪 Week ${f.week} and you’re in a different gear now${line ? `: ${line}` : ''}. People around you are noticing, right?\n\nIs there someone specific — your spouse, a colleague, a close friend — who you think is ready to start?\n\n${reward}\n\nSend me their name and number, I’ll take care of the rest 🙏`
+      return `Hey ${name} 💪 Week ${f.week} and you’re in a different gear now${line ? `: ${line}` : ''}. People around you are noticing, right?\n\nIs there someone specific, your spouse, a colleague or a close friend, who you’d genuinely love to see fitter and stronger in 2027?\n\n${OFFER}\n\nSend me their name and number, I’ll take care of the rest 🙏`
     }
     case 'transformation':
-      return `Hey ${name} 🏆 ${f.week} weeks${win ? ` and ${win}` : ''}. Look at how far you’ve come — this is a genuine transformation and I’m proud of you.\n\nYour story can be the reason someone else finally starts. Could you introduce me to 2 people who would benefit from this?\n\n${reward}\n\nShare their names and numbers whenever you’re ready 🙏`
+      return `Hey ${name} 🏆 ${f.week} weeks${win ? ` and ${win}` : ''}. Look at how far you’ve come. This is a genuine transformation and I’m proud of you.\n\nYour story can be the reason someone else finally starts. Who are 2 people you’d love to bring on this journey?\n\n${OFFER}\n\nShare their names and numbers whenever you’re ready. Transform to Inspire 💪`
     case 'renewal':
-      return `Hey ${name} 🔁 As we plan your next phase${win ? ` (after ${win}!)` : ''}, here’s an idea: bring someone in with you. Training alongside a partner, friend or colleague makes it so much easier to stay on track.\n\n${reward}\n\nWho would you want on this journey with you? 🙏`
+      return `Hey ${name} 🔁 As we plan your next phase${win ? ` (after ${win}!)` : ''}, here’s an idea: bring someone in with you. Training alongside a partner, friend or colleague makes it so much easier to stay on track.\n\n${OFFER}\n\nRefer someone before you renew and the 20% can come straight off this renewal.\n\nWho would you want on this journey with you? 🙏`
   }
 }
 

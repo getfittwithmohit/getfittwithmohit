@@ -11,7 +11,7 @@ import { AddLeadSheet, openWhatsApp, referralsPost } from '@/components/dashboar
 
 // Referred leads: who referred whom, where each lead is
 // (new → contacted → call booked → joined / not interested), and the
-// referrer's reward once a lead joins (1 month extra or 20% off).
+// referrer's reward once a lead joins (30 days free coaching or 20% off).
 
 type Lead = {
   id: string
@@ -33,7 +33,7 @@ const STATUS: { key: Lead['status']; label: string; color: string }[] = [
   { key: 'not_interested', label: 'Not interested', color: '#94a3b8' },
 ]
 
-const REWARD = { extra_month: '1 month extra', discount_20: '20% off renewal' } as const
+const REWARD = { extra_month: '30 days free coaching', discount_20: '20% off renewal' } as const
 
 export default function ReferralsPage() {
   const { checking } = useAuthGuard('coach')
@@ -74,7 +74,7 @@ export default function ReferralsPage() {
   const giveReward = async (l: Lead) => {
     const who = l.referrer_id ? names[l.referrer_id] : 'the referrer'
     const msg = l.reward === 'extra_month'
-      ? `Give ${who} 1 month extra? Their subscription end date moves 30 days later.`
+      ? `Give ${who} 30 days of free coaching? Their subscription end date moves 30 days later.`
       : `Mark ${who}’s 20% off as given? Apply the discount when you bill their renewal.`
     if (!(await confirmDialog(msg, { confirmLabel: 'Give reward' }))) return
     run(l.id, { action: 'give_reward', id: l.id }, 'Reward given.')
@@ -84,7 +84,7 @@ export default function ReferralsPage() {
     if (!l.referrer_id) return
     const name = names[l.referrer_id] || ''
     const first = name.split(/\s+/)[0] || 'there'
-    const reward = l.reward === 'extra_month' ? 'I’ve added 1 extra month to your programme' : l.reward === 'discount_20' ? 'you’ve got 20% off your next renewal' : null
+    const reward = l.reward === 'extra_month' ? 'I’ve added 30 days of FREE 1:1 coaching to your programme' : l.reward === 'discount_20' ? 'you’ve got 20% off your next renewal' : null
     const text = `Hey ${first} 🙏 ${l.name.split(/\s+/)[0]} has joined! Thank you so much for trusting me with someone close to you.${reward ? ` As promised, ${reward} 🎁` : ''} 💪`
     openWhatsApp(null, text, first) // referrer's phone isn't loaded here: copy to paste in their group
   }
