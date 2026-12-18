@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 // The coach dashboard's single "Today" box: one tab per inbox (Needs you,
 // Calls, Renewals, Referrals, Call notes), one list open at a time. Every
 // panel stays mounted (hidden) so it keeps loading and reports its count; a
-// tab whose panel has nothing to show disappears.
+// tab whose panel has nothing to show disappears. Tapping the open tab again
+// folds the list away; tapping any tab opens it again.
 
 export type PanelStatus = { count: number; show: boolean }
 export type TodayTab = 'needs' | 'calls' | 'renewals' | 'referrals' | 'notes'
@@ -34,11 +35,15 @@ export function useTodayStatuses() {
 export function TodayBox({
   tab,
   onTab,
+  collapsed,
+  onCollapsed,
   statuses,
   panels,
 }: {
   tab: TodayTab | null
   onTab: (t: TodayTab) => void
+  collapsed: boolean
+  onCollapsed: (c: boolean) => void
   statuses: TodayStatuses
   panels: Record<TodayTab, ReactNode>
 }) {
@@ -69,8 +74,13 @@ export function TodayBox({
                 ref={on ? scrollTabIntoView : undefined}
                 role="tab"
                 aria-selected={on}
+                aria-expanded={on ? !collapsed : undefined}
                 type="button"
-                onClick={() => onTab(t.key)}
+                onClick={() => {
+                  if (on) return onCollapsed(!collapsed)
+                  onTab(t.key)
+                  onCollapsed(false)
+                }}
                 className="flex-shrink-0 min-h-10 px-4 rounded-full text-[15px] font-semibold flex items-center gap-1.5 transition-colors"
                 style={on ? { background: '#1a1f3a', color: '#fff' } : { background: '#fff', color: '#334155', boxShadow: '0 0 0 1px rgba(15,23,42,0.06)' }}
               >
@@ -83,6 +93,11 @@ export function TodayBox({
                     {n}
                   </span>
                 )}
+                {on && (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="transition-transform" style={{ transform: collapsed ? 'rotate(-90deg)' : 'none', opacity: 0.8 }}>
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                )}
               </button>
             )
           })}
@@ -90,7 +105,7 @@ export function TodayBox({
       )}
 
       {TODAY_TABS.map((t) => (
-        <div key={t.key} role="tabpanel" hidden={t.key !== active} className="empty:hidden">
+        <div key={t.key} role="tabpanel" hidden={collapsed || t.key !== active} className="empty:hidden">
           {panels[t.key]}
         </div>
       ))}

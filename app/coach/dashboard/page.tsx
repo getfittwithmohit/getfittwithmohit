@@ -76,6 +76,8 @@ export default function DashboardPage() {
   const [phoneTab, setPhoneTab] = useState<PhoneTab>(() => (readSession('gfm-coach-phone-tab') as PhoneTab) || 'today')
   useEffect(() => { writeSession('gfm-coach-today-tab', todayTab) }, [todayTab])
   useEffect(() => { writeSession('gfm-coach-phone-tab', phoneTab) }, [phoneTab])
+  const [todayCollapsed, setTodayCollapsed] = useState(() => readSession('gfm-coach-today-collapsed') === '1')
+  useEffect(() => { writeSession('gfm-coach-today-collapsed', todayCollapsed ? '1' : '0') }, [todayCollapsed])
   const [toolsOpen, setToolsOpen] = useState(false)
   const { statuses, setters } = useTodayStatuses()
 
@@ -114,7 +116,7 @@ export default function DashboardPage() {
   // selected); from md up everything is on one page.
   const onPhone = (t: PhoneTab, display = 'block') => (!selected && phoneTab === t ? display : 'hidden') + ` md:${display}`
 
-  const openTab = (t: TodayTab) => { setTodayTab(t); setPhoneTab('today'); setSelected(null) }
+  const openTab = (t: TodayTab) => { setTodayTab(t); setTodayCollapsed(false); setPhoneTab('today'); setSelected(null) }
   const showClients = () => {
     setPhoneTab('clients')
     setSelected(null)
@@ -214,6 +216,8 @@ export default function DashboardPage() {
           <TodayBox
             tab={todayTab}
             onTab={setTodayTab}
+            collapsed={todayCollapsed}
+            onCollapsed={setTodayCollapsed}
             statuses={statuses}
             panels={{
               needs: <NeedsYouPanel needs={needs?.needs ?? null} today={needs?.today ?? null} />,
