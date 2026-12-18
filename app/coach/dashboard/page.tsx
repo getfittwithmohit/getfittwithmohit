@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { NeedsYouPanel } from '@/components/dashboard/NeedsYouPanel'
 import type { ClientNeed } from '@/lib/coach/needsYou'
 import { RenewalsPanel } from '@/components/dashboard/RenewalsPanel'
+import { ReferralMomentsPanel } from '@/components/dashboard/ReferralMomentsPanel'
 import { CallNotesInbox } from '@/components/dashboard/CallNotesInbox'
 import { UpcomingCallsPanel } from '@/components/dashboard/UpcomingCallsPanel'
 import { useClients, ClientSummary } from '@/hooks/useClients'
@@ -22,6 +23,7 @@ const TOOLS: { href: string; icon: IconName; label: string; color: string }[] = 
   { href: '/plate', icon: 'plate', label: 'PEAK Plate', color: '#D97706' },
   { href: '/coach/dashboard/content', icon: 'book', label: 'Courses & audios', color: '#7C3AED' },
   { href: '/coach/dashboard/ideas', icon: 'bulb', label: 'PEAK Ideas', color: '#CA8A04' },
+  { href: '/coach/dashboard/referrals', icon: 'heart', label: 'Referrals', color: '#DB2777' },
   { href: '/coach/dashboard/blueprint-calculator', icon: 'calculator', label: 'Blueprint calc', color: '#1a1f3a' },
 ]
 
@@ -123,7 +125,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Tools */}
-        <div className={`${hideOnPhone} gap-2 overflow-x-auto gfm-no-scrollbar -mx-3 px-3 md:mx-0 md:px-0 pb-1 md:grid md:grid-cols-8`}>
+        <div className={`${hideOnPhone} gap-2 overflow-x-auto gfm-no-scrollbar -mx-3 px-3 md:mx-0 md:px-0 pb-1 md:grid md:grid-cols-9`}>
           {TOOLS.map((t) => (
             <button
               key={t.href}
@@ -168,6 +170,11 @@ export default function DashboardPage() {
         {/* Subscriptions ending soon */}
         <div className={`${selected ? 'hidden md:block' : ''} empty:hidden`}>
           <RenewalsPanel />
+        </div>
+
+        {/* Referral moments — who to ask now, by stage, with a WhatsApp ask */}
+        <div className={`${selected ? 'hidden md:block' : ''} empty:hidden`}>
+          <ReferralMomentsPanel />
         </div>
 
         {/* Review calls booked on cal.com */}
