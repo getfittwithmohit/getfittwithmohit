@@ -7,7 +7,8 @@ import { toast } from '@/lib/ui/feedback'
 import type { ClientNeed } from '@/lib/coach/needsYou'
 
 // Top of the coach dashboard: who needs Mohit today, why, and a WhatsApp
-// message ready to send. "Messaged" is remembered on this device for the day.
+// message ready to send. "Messaged" ticks are saved for the day (synced
+// across devices, see hooks/useMessaged.ts).
 
 const TIER = {
   red: { color: '#DC2626', bg: '#FEF2F2', label: 'At risk' },
@@ -16,19 +17,20 @@ const TIER = {
 
 const SHOW = 6
 
-export function NeedsYouPanel({ needs, today }: { needs: ClientNeed[] | null; today: string | null }) {
+export function NeedsYouPanel({
+  needs,
+  messaged,
+  onMessaged,
+}: {
+  needs: ClientNeed[] | null
+  messaged: string[]
+  onMessaged: (clientId: string) => void
+}) {
   const [all, setAll] = useState(false)
-  const key = today ? `gfm-messaged:${today}` : null
-  const [saved, setSaved] = useState<{ key: string | null; ids: string[] }>({ key: null, ids: [] })
-  const messaged = saved.key === key ? saved.ids : readMessaged(key)
 
   if (!needs) return null
   const list = needs.filter((n) => n.tier !== 'green')
-  const markMessaged = (id: string) => {
-    const next = [...new Set([...messaged, id])]
-    setSaved({ key, ids: next })
-    try { if (key) localStorage.setItem(key, JSON.stringify(next)) } catch {}
-  }
+  const markMessaged = onMessaged
 
   const send = async (n: ClientNeed) => {
     if (n.phone) {
@@ -58,6 +60,10 @@ export function NeedsYouPanel({ needs, today }: { needs: ClientNeed[] | null; to
         </div>
         {list.length > 0 && <span className="text-sm font-semibold text-[#64748b]">{left ? `${left} to message` : 'All messaged ✓'}</span>}
       </div>
+
+      {list.length > 0 && left === 0 && (
+        <p className="m-0 rounded-2xl bg-[#F0FDF4] px-4 py-3 text-[15px] font-semibold text-[#166534]">✓ All {list.length} messaged today. Nice work, Mohit 💪</p>
+      )}
 
       {list.length === 0 ? (
         <p className="m-0 text-[15px] text-[#475569]">Everyone’s on track today 🎉 No check-ins missed, no support requests, workouts on plan.</p>
@@ -106,9 +112,4 @@ export function NeedsYouPanel({ needs, today }: { needs: ClientNeed[] | null; to
       )}
     </section>
   )
-}
-
-function readMessaged(key: string | null): string[] {
-  if (!key || typeof window === 'undefined') return []
-  try { return JSON.parse(localStorage.getItem(key) || '[]') } catch { return [] }
 }
