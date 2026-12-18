@@ -69,3 +69,8 @@ export async function sendEmailWithResult({
     return { ok: false, error: (err as Error)?.message || 'Email could not be sent' }
   }
 }
+
+// Email to Coach Mohit, returning why it failed if it did
+export async function notifyCoachWithResult(subject: string, html: string) {
+  return sendEmailWithResult({ to: COACH_EMAIL, subject, html })
+}

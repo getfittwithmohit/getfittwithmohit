@@ -7,6 +7,7 @@ import { RenewalsPanel } from '@/components/dashboard/RenewalsPanel'
 import { ReferralMomentsPanel } from '@/components/dashboard/ReferralMomentsPanel'
 import { CallNotesInbox } from '@/components/dashboard/CallNotesInbox'
 import { UpcomingCallsPanel } from '@/components/dashboard/UpcomingCallsPanel'
+import { YesterdayPanel } from '@/components/dashboard/YesterdayPanel'
 import { TodayBox, useTodayStatuses, type TodayTab } from '@/components/dashboard/TodayBox'
 import { useClients, ClientSummary } from '@/hooks/useClients'
 import { useMessaged } from '@/hooks/useMessaged'
@@ -90,6 +91,16 @@ export default function DashboardPage() {
   useEffect(() => { writeSession('gfm-coach-today-collapsed', todayCollapsed ? '1' : '0') }, [todayCollapsed])
   const [toolsOpen, setToolsOpen] = useState(false)
   const { statuses, setters } = useTodayStatuses()
+
+  // The 7 am brief opens /coach/dashboard?tab=yesterday
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    if (t !== 'yesterday') return
+    setTodayTab('yesterday') // eslint-disable-line react-hooks/set-state-in-effect
+    setTodayCollapsed(false)
+    setPhoneTab('today')
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [])
 
   // Needs you: the panel shows a list of amber/red clients (or "all on track")
   // Needs you counts down as he messages people: badge = still to message
@@ -233,6 +244,7 @@ export default function DashboardPage() {
             onCollapsed={setTodayCollapsed}
             statuses={statuses}
             panels={{
+              yesterday: <YesterdayPanel onStatus={setters.yesterday} />,
               needs: <NeedsYouPanel needs={needs?.needs ?? null} messaged={messaged} onMessaged={markMessaged} />,
               calls: <UpcomingCallsPanel clients={clients} onStatus={setters.calls} />,
               renewals: <RenewalsPanel onStatus={setters.renewals} />,

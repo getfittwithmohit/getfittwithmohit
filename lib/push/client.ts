@@ -38,14 +38,15 @@ function keyBytes(base64: string) {
 }
 
 // Asks permission, subscribes this phone, and saves it on the server.
-export async function enablePush(): Promise<PushStatus> {
+// `path` lets the coach save his own phone (/api/coach/push).
+export async function enablePush(path = '/api/push/subscribe'): Promise<PushStatus> {
   if (!pushSupported() || !VAPID) return 'unsupported'
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') return permission === 'denied' ? 'denied' : 'off'
   const reg = await registration()
   await navigator.serviceWorker.ready
   const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID) }))
-  const res = await fetch('/api/push/subscribe', {
+  const res = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ subscription: sub.toJSON() }),
