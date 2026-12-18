@@ -178,13 +178,13 @@ export async function POST(req: Request) {
         return NextResponse.json({ lead: data })
       }
       case 'give_reward': {
-        // Marks the referrer's reward as given. "1 month extra" also pushes
+        // Marks the referrer's reward as given. "30 days free coaching" also pushes
         // their subscription end date out by 30 days (same as a renewal:
         // programme length kept in step so "Week X of Y" keeps running).
         const { data: lead, error } = await admin.from('referral_leads').select('*').eq('id', body.id).single()
         if (error) throw new Error(error.message)
         if (lead.status !== 'joined') return bad('The reward is given once the referred person has joined')
-        if (!lead.reward) return bad('Pick the reward first: 1 month extra or 20% off')
+        if (!lead.reward) return bad('Pick the reward first: 30 days free coaching or 20% off')
         if (lead.reward_given_at) return bad('Reward already given')
         let newEnd: string | null = null
         if (lead.reward === 'extra_month' && lead.referrer_id) {
