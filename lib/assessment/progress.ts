@@ -1,5 +1,4 @@
 import { ASSESSMENT_PROTOCOLS, PARAMETERS, type AssessmentTest, type Environment, type Parameter } from '@/lib/constants/assessment'
-import { supabase } from '@/lib/supabase/client'
 
 // 7-parameter progress: each client's first result on a test = 100, later
 // results are shown against that ("Strength 135" = 35% better than baseline).
@@ -25,7 +24,7 @@ export type AssessmentRow = {
   coach_notes?: string | null
 }
 
-const LEGACY_SELECT =
+export const LEGACY_SELECT =
   'id, assessment_number, assessed_at, environment, endurance_result, endurance_unit, strength_reps, flexibility_result, mobility_result, coach_notes'
 export const ASSESSMENT_SELECT = `${LEGACY_SELECT}, stamina_result, speed_result, agility_result`
 
@@ -176,6 +175,9 @@ export function isAssessmentDue(rows: Pick<AssessmentRow, 'assessed_at'>[], now 
 }
 
 export async function getAssessments(clientId: string): Promise<AssessmentRow[]> {
+  // Loaded here, not at the top, so server routes can use the pure scoring
+  // functions above without pulling in the browser Supabase client
+  const { supabase } = await import('@/lib/supabase/client')
   const query = (cols: string) =>
     supabase
       .from('assessments')
