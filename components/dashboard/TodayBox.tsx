@@ -9,9 +9,10 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 // folds the list away; tapping any tab opens it again.
 
 export type PanelStatus = { count: number; show: boolean }
-export type TodayTab = 'needs' | 'calls' | 'renewals' | 'referrals' | 'notes'
+export type TodayTab = 'yesterday' | 'needs' | 'calls' | 'renewals' | 'referrals' | 'notes'
 
 export const TODAY_TABS: { key: TodayTab; label: string }[] = [
+  { key: 'yesterday', label: 'Yesterday' },
   { key: 'needs', label: 'Needs you' },
   { key: 'calls', label: 'Calls' },
   { key: 'renewals', label: 'Renewals' },

@@ -5,6 +5,7 @@ import { isoWeekday } from '@/lib/utils/workouts'
 import { checkinStreak } from '@/lib/checkin/streak'
 import { calcCurrentWeek } from '@/lib/supabase/queries/clients'
 import { fetchBreaks } from '@/lib/breaks/fetch'
+import { maybeSendMorningBrief } from '@/lib/coach/sendBrief'
 
 // Phone reminders. Called every 15 minutes by a Supabase scheduled job
 // (supabase/phase3_reminders.sql) with "Authorization: Bearer <CRON_SECRET>".
@@ -15,6 +16,7 @@ import { fetchBreaks } from '@/lib/breaks/fetch'
 //   evening    check-in time (default 9 PM) no daily check-in today
 //   last_call  10:30 PM                     still no check-in, streak > 0
 //   weekly     Sunday 10 AM                 this week's check-in not in
+// Also sends Mohit's 7 am morning brief (lib/coach/sendBrief.ts).
 // reminder_log stops repeats, even if two runs overlap.
 export const maxDuration = 60
 
@@ -39,10 +41,13 @@ export async function GET(req: NextRequest) {
   if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
-  if (!pushReady()) return NextResponse.json({ skipped: 'VAPID keys not set' })
-
   const today = todayIST()
   const now = istNowMinutes()
+
+  // Coach's 7 am morning brief (push + email), once a day
+  const brief = await maybeSendMorningBrief(admin, today, now)
+
+  if (!pushReady()) return NextResponse.json({ skipped: 'VAPID keys not set', brief })
   const sunday = isoWeekday(today) === 7
   const due = (hhmm: string) => now >= toMin(hhmm) && now < toMin(hhmm) + WINDOW_MIN
 
@@ -50,7 +55,7 @@ export async function GET(req: NextRequest) {
   const { data: subRows, error: subErr } = await admin.from('push_subscriptions').select('client_id')
   if (subErr) return NextResponse.json({ error: subErr.message }, { status: 500 })
   const ids = [...new Set((subRows || []).map((r) => r.client_id as string))]
-  if (!ids.length) return NextResponse.json({ sent: 0, clients: 0 })
+  if (!ids.length) return NextResponse.json({ sent: 0, clients: 0, brief })
 
   const [clients, settings, rituals, checkins, weeklies] = await Promise.all([
     admin.from('clients').select('id, full_name, status, start_date').in('id', ids),
@@ -139,5 +144,5 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ sent, clients: ids.length, results })
+  return NextResponse.json({ sent, clients: ids.length, results, brief })
 }
