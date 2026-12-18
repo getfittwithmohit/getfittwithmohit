@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import type { PanelStatus } from '@/components/dashboard/TodayBox'
 import { Icon } from '@/components/ui/Icon'
 import { toast } from '@/lib/ui/feedback'
 import {
@@ -15,7 +16,7 @@ type ClientLite = { id: string; full_name: string; status?: string | null }
 
 // Dashboard panel: review calls booked through cal.com, who hasn't booked
 // yet, and any booking whose email didn't match a client (link it here).
-export function UpcomingCallsPanel({ clients }: { clients: ClientLite[] }) {
+export function UpcomingCallsPanel({ clients, onStatus }: { clients: ClientLite[]; onStatus?: (s: PanelStatus) => void }) {
   const [booked, setBooked] = useState<Record<string, CallBooking> | null>(null)
   const [failed, setFailed] = useState(false)
   const [unmatched, setUnmatched] = useState<CallBooking[]>([])
@@ -36,6 +37,11 @@ export function UpcomingCallsPanel({ clients }: { clients: ClientLite[] }) {
     })
     return () => { cancelled = true }
   }, [tick])
+
+  // Tab count for the dashboard's Today box: upcoming calls + bookings to match
+  const callCount = booked ? Object.keys(booked).length + unmatched.length : 0
+  const callsShow = !failed && !!booked
+  useEffect(() => { onStatus?.({ count: callCount, show: callsShow }) }, [callCount, callsShow, onStatus])
 
   if (failed || !booked) return null
 

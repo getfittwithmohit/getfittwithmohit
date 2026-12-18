@@ -2,6 +2,7 @@
 
 import { Icon } from '@/components/ui/Icon'
 import { useEffect, useState } from 'react'
+import type { PanelStatus } from '@/components/dashboard/TodayBox'
 import { toast } from '@/lib/ui/feedback'
 import type { CallDraft } from '@/components/coach/CallDrafts'
 
@@ -12,7 +13,7 @@ const dayLabel = (iso: string | null) =>
 
 // Dashboard panel: recorded calls whose notes are ready to review, and
 // recorded calls the app couldn't match to a client (pick one to file it).
-export function CallNotesInbox({ clients }: { clients: { id: string; full_name: string }[] }) {
+export function CallNotesInbox({ clients, onStatus }: { clients: { id: string; full_name: string }[]; onStatus?: (s: PanelStatus) => void }) {
   const [drafts, setDrafts] = useState<InboxDraft[]>([])
   const [pick, setPick] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
@@ -33,6 +34,10 @@ export function CallNotesInbox({ clients }: { clients: { id: string; full_name: 
     const t = setTimeout(() => setTick((n) => n + 1), 8000)
     return () => clearTimeout(t)
   }, [processing, drafts])
+
+  // Tab count for the dashboard's Today box
+  const noteCount = drafts.length
+  useEffect(() => { onStatus?.({ count: noteCount, show: noteCount > 0 }) }, [noteCount, onStatus])
 
   if (drafts.length === 0) return null
 
