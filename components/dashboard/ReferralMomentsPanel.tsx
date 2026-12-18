@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Icon } from '@/components/ui/Icon'
 import { go } from '@/lib/ui/navigate'
 import { toast } from '@/lib/ui/feedback'
+import type { PanelStatus } from '@/components/dashboard/TodayBox'
 import { STAGE_META, type ReferralMoment, type WaitingAsk } from '@/lib/coach/referrals'
 
 // Coach dashboard: clients at a good moment to ask for a referral (worked out
@@ -35,7 +36,7 @@ export async function openWhatsApp(phone: string | null, message: string, firstN
   }
 }
 
-export function ReferralMomentsPanel() {
+export function ReferralMomentsPanel({ onStatus }: { onStatus?: (s: PanelStatus) => void } = {}) {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [all, setAll] = useState(false)
@@ -53,6 +54,11 @@ export function ReferralMomentsPanel() {
       .catch((e: Error) => setError(e.message))
   }, [])
   useEffect(() => { load() }, [load])
+
+  // Tab count for the dashboard's Today box
+  const refCount = data ? data.moments.length + data.waiting.length : 0
+  const refShow = !!error || refCount > 0
+  useEffect(() => { onStatus?.({ count: error ? 1 : refCount, show: refShow }) }, [refCount, refShow, error, onStatus])
 
   const ask = async (m: ReferralMoment) => {
     setBusy(m.clientId)

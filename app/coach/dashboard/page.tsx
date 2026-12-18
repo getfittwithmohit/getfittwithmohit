@@ -7,6 +7,7 @@ import { RenewalsPanel } from '@/components/dashboard/RenewalsPanel'
 import { ReferralMomentsPanel } from '@/components/dashboard/ReferralMomentsPanel'
 import { CallNotesInbox } from '@/components/dashboard/CallNotesInbox'
 import { UpcomingCallsPanel } from '@/components/dashboard/UpcomingCallsPanel'
+import { TodayBox, useTodayStatuses, type TodayTab } from '@/components/dashboard/TodayBox'
 import { useClients, ClientSummary } from '@/hooks/useClients'
 import { ClientList } from '@/components/dashboard/ClientList'
 import { DetailPanel } from '@/components/dashboard/DetailPanel'
@@ -35,6 +36,16 @@ const PHASE_COLORS: Record<string, string> = {
   Maintenance: '#a855f7',
 }
 
+
+type PhoneTab = 'today' | 'clients' | 'tools'
+
+function readSession(key: string): string | null {
+  try { return typeof window === 'undefined' ? null : sessionStorage.getItem(key) } catch { return null }
+}
+function writeSession(key: string, value: string | null) {
+  try { if (value) sessionStorage.setItem(key, value) } catch {}
+}
+
 export default function DashboardPage() {
 
   const { checking } = useAuthGuard('coach')
@@ -59,6 +70,21 @@ export default function DashboardPage() {
     () => clients.map((c) => ({ ...c, risk_status: tierBy.get(c.id) ?? c.risk_status })),
     [clients, tierBy]
   )
+  // Today box tab and the phone's bottom tab, kept for this browser session
+  // so coming back from a tool lands where you were
+  const [todayTab, setTodayTab] = useState<TodayTab | null>(() => readSession('gfm-coach-today-tab') as TodayTab | null)
+  const [phoneTab, setPhoneTab] = useState<PhoneTab>(() => (readSession('gfm-coach-phone-tab') as PhoneTab) || 'today')
+  useEffect(() => { writeSession('gfm-coach-today-tab', todayTab) }, [todayTab])
+  useEffect(() => { writeSession('gfm-coach-phone-tab', phoneTab) }, [phoneTab])
+  const [todayCollapsed, setTodayCollapsed] = useState(() => readSession('gfm-coach-today-collapsed') === '1')
+  useEffect(() => { writeSession('gfm-coach-today-collapsed', todayCollapsed ? '1' : '0') }, [todayCollapsed])
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const { statuses, setters } = useTodayStatuses()
+
+  // Needs you: the panel shows a list of amber/red clients (or "all on track")
+  const needCount = useMemo(() => (needs?.needs || []).filter((n) => n.tier !== 'green').length, [needs])
+  useEffect(() => { if (needs) setters.needs({ count: needCount, show: true }) }, [needs, needCount, setters])
+
   const onFlag = async (id: string, risk: 'green' | 'amber' | 'red') => {
     await flagClient(id, risk)
     loadNeeds()
@@ -66,25 +92,13 @@ export default function DashboardPage() {
 
   if (checking) return <PageLoader />
 
-  // Summary counts
   const activeClients = listClients.filter((c) => (c.status || 'active') === 'active')
-
-  const total = activeClients.length
-  const onTrack = activeClients.filter((c) => c.risk_status === 'green').length
-  const needsAttention = activeClients.filter((c) => c.risk_status === 'amber').length
   const atRisk = activeClients.filter((c) => c.risk_status === 'red').length
+  const phaseCounts = ['Onboarding', 'Adaptation', 'Building', 'Performance', 'Maintenance']
+    .map((phase) => ({ phase, count: activeClients.filter((c) => c.phase === phase).length, color: PHASE_COLORS[phase] }))
+    .filter((p) => p.count > 0)
 
-  const phaseCounts = ['Onboarding', 'Adaptation', 'Building', 'Performance', 'Maintenance'].map(
-    (phase) => ({
-      phase,
-      count: activeClients.filter((c) => c.phase === phase).length,
-      color: PHASE_COLORS[phase],
-    })
-  )
-
-  if (loading) {
-    return <PageLoader />
-  }
+  if (loading) return <PageLoader />
 
   if (error) {
     return (
@@ -97,107 +111,154 @@ export default function DashboardPage() {
   const hour = Number(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }))
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
   const today = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long' })
-  const hideOnPhone = selected ? 'hidden md:flex' : 'flex'
+
+  // Phones show one tab at a time (and only the open client when one is
+  // selected); from md up everything is on one page.
+  const onPhone = (t: PhoneTab, display = 'block') => (!selected && phoneTab === t ? display : 'hidden') + ` md:${display}`
+
+  const openTab = (t: TodayTab) => { setTodayTab(t); setTodayCollapsed(false); setPhoneTab('today'); setSelected(null) }
+  const showClients = () => {
+    setPhoneTab('clients')
+    setSelected(null)
+    document.getElementById('clients')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const numbers: { label: string; value: number | null; color: string; onClick: () => void }[] = [
+    { label: 'Active', value: activeClients.length, color: '#0f172a', onClick: showClients },
+    { label: 'Need you', value: needs ? needCount : null, color: needCount ? '#DC2626' : '#16A34A', onClick: () => openTab('needs') },
+    { label: 'Calls', value: statuses.calls?.count ?? null, color: '#2563EB', onClick: () => openTab('calls') },
+    { label: 'Renewals', value: statuses.renewals?.count ?? 0, color: statuses.renewals?.count ? '#D97706' : '#94a3b8', onClick: () => openTab('renewals') },
+  ]
+
+  const toolGrid = (onPick?: () => void) => (
+    <div className="grid grid-cols-3 gap-2">
+      {TOOLS.map((t) => (
+        <button
+          key={t.href}
+          type="button"
+          onClick={() => { onPick?.(); go(t.href) }}
+          className="flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-white px-2 py-3.5 text-center hover:bg-[#F8FAFC] transition-colors min-h-[92px]"
+          style={{ boxShadow: '0 0 0 1px rgba(15,23,42,0.06)' }}
+        >
+          <span className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: `${t.color}1A`, color: t.color }}>
+            <Icon name={t.icon} size={21} />
+          </span>
+          <span className="text-[13px] font-semibold leading-tight">{t.label}</span>
+        </button>
+      ))}
+    </div>
+  )
 
   return (
     <div className="min-h-screen bg-[#F2F4F7] text-[#0f172a]">
-      <div className="max-w-7xl mx-auto px-3 md:px-6 py-4 md:py-6 flex flex-col gap-3 md:gap-4">
+      <div className="max-w-7xl mx-auto px-3 md:px-6 pt-4 md:py-6 flex flex-col gap-3 md:gap-4" style={{ paddingBottom: 'calc(84px + env(safe-area-inset-bottom))' }}>
 
-        {/* Header */}
-        <div className={`${hideOnPhone} rounded-3xl bg-[#1a1f3a] p-5 md:px-6 items-center justify-between gap-x-4 gap-y-3 flex-wrap`}>
+        {/* Desktop header: greeting, at-risk count, Tools menu */}
+        <div className="hidden md:flex rounded-3xl bg-[#1a1f3a] px-6 py-4 items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            <img src="/logo.png" alt="" className="w-12 h-12 object-contain flex-shrink-0" />
+            <img src="/logo.png" alt="" className="w-11 h-11 object-contain flex-shrink-0" />
             <div className="min-w-0">
-              <p className="m-0 text-xs font-bold tracking-[0.12em] uppercase text-[#00D4E8]">Coach dashboard<span className="hidden md:inline"> · {today}</span></p>
-              <h1 className="m-0 mt-0.5 text-white text-[22px] md:text-[26px] leading-tight font-bold tracking-tight">{greeting}, Mohit.</h1>
+              <p className="m-0 text-xs font-bold tracking-[0.12em] uppercase text-[#00D4E8]">Coach dashboard · {today}</p>
+              <h1 className="m-0 mt-0.5 text-white text-[24px] leading-tight font-bold tracking-tight">{greeting}, Mohit.</h1>
             </div>
           </div>
-          {atRisk > 0 && (
-            <span className="flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-full whitespace-nowrap bg-[#EF4444]/15 text-[#FCA5A5]">
-              <Icon name="alert" size={16} />{atRisk} at risk
-            </span>
-          )}
+          <div className="flex items-center gap-2.5">
+            {atRisk > 0 && (
+              <button type="button" onClick={() => openTab('needs')} className="flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-full whitespace-nowrap bg-[#EF4444]/15 text-[#FCA5A5]">
+                <Icon name="alert" size={16} />{atRisk} at risk
+              </button>
+            )}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setToolsOpen((o) => !o)}
+                aria-expanded={toolsOpen}
+                className="flex items-center gap-2 min-h-10 px-4 rounded-full text-[15px] font-semibold text-white bg-white/10 hover:bg-white/15"
+              >
+                <Icon name="grid" size={17} />Tools
+              </button>
+              {toolsOpen && (
+                <>
+                  <button type="button" aria-label="Close tools" className="fixed inset-0 z-30 cursor-default" onClick={() => setToolsOpen(false)} />
+                  <div className="absolute right-0 top-12 z-40 w-[26rem] bg-[#F2F4F7] rounded-3xl p-3 shadow-2xl">
+                    {toolGrid(() => setToolsOpen(false))}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
         </div>
 
-        {/* Who needs you today — automatic risk + WhatsApp drafts */}
-        <div className={selected ? 'hidden md:block' : ''}>
-          <NeedsYouPanel needs={needs?.needs ?? null} today={needs?.today ?? null} />
+        {/* Phone header: slim greeting */}
+        <div className={`${onPhone('today')} md:hidden px-1 pt-1`}>
+          <p className="m-0 text-[13px] font-semibold text-[#64748b]">{today}</p>
+          <h1 className="m-0 text-[28px] leading-tight font-bold tracking-tight">{greeting}, Mohit</h1>
         </div>
 
-        {/* Tools */}
-        <div className={`${hideOnPhone} gap-2 overflow-x-auto gfm-no-scrollbar -mx-3 px-3 md:mx-0 md:px-0 pb-1 md:grid md:grid-cols-9`}>
-          {TOOLS.map((t) => (
+        {/* The four numbers. Tap one to open its list. */}
+        <div className={`${onPhone('today', 'grid')} grid-cols-4 gap-2`}>
+          {numbers.map((n) => (
             <button
-              key={t.href}
-              onClick={() => go(t.href)}
-              className="flex-shrink-0 w-[5.75rem] md:w-auto flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-white px-2 py-3 text-center hover:shadow-md transition-shadow"
+              key={n.label}
+              type="button"
+              onClick={n.onClick}
+              className="bg-white rounded-2xl px-3 py-3 md:px-4 text-left hover:shadow-md transition-shadow"
               style={{ boxShadow: '0 0 0 1px rgba(15,23,42,0.04)' }}
             >
-              <span className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: `${t.color}1A`, color: t.color }}>
-                <Icon name={t.icon} size={21} />
-              </span>
-              <span className="text-[13px] font-semibold leading-tight">{t.label}</span>
+              <div className="text-[24px] md:text-[26px] leading-none font-extrabold tracking-tight" style={{ color: n.color }}>{n.value ?? '–'}</div>
+              <div className="mt-1.5 text-[12px] md:text-[13px] font-medium text-[#64748b] whitespace-nowrap">{n.label}</div>
             </button>
           ))}
         </div>
 
-        {/* Summary */}
-        <div className={`${hideOnPhone} flex-col md:flex-row gap-2 md:gap-3`}>
-          <div className="grid grid-cols-4 gap-2 md:flex-1">
-            {[
-              { label: 'Active', value: total, color: '#0f172a' },
-              { label: 'On track', value: onTrack, color: '#16A34A' },
-              { label: 'Attention', value: needsAttention, color: '#D97706' },
-              { label: 'At risk', value: atRisk, color: '#DC2626' },
-            ].map((s) => (
-              <div key={s.label} className="bg-white rounded-2xl px-3 py-3 md:px-4" style={{ boxShadow: '0 0 0 1px rgba(15,23,42,0.04)' }}>
-                <div className="text-[26px] leading-none font-extrabold tracking-tight" style={{ color: s.color }}>{s.value}</div>
-                <div className="mt-1.5 text-[13px] font-medium text-[#64748b]">{s.label}</div>
-              </div>
-            ))}
-          </div>
-          <div className="bg-white rounded-2xl px-4 py-3 flex items-center gap-x-4 gap-y-2 flex-wrap md:flex-nowrap" style={{ boxShadow: '0 0 0 1px rgba(15,23,42,0.04)' }}>
-            {phaseCounts.map(({ phase, count, color }) => (
-              <div key={phase} className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full" style={{ background: color }} />
-                <span className="text-[15px] font-bold">{count}</span>
-                <span className="text-[13px] text-[#64748b]">{phase}</span>
-              </div>
-            ))}
-          </div>
+        {/* Today: one tabbed box for everything that needs action */}
+        <div className={onPhone('today')}>
+          <TodayBox
+            tab={todayTab}
+            onTab={setTodayTab}
+            collapsed={todayCollapsed}
+            onCollapsed={setTodayCollapsed}
+            statuses={statuses}
+            panels={{
+              needs: <NeedsYouPanel needs={needs?.needs ?? null} today={needs?.today ?? null} />,
+              calls: <UpcomingCallsPanel clients={clients} onStatus={setters.calls} />,
+              renewals: <RenewalsPanel onStatus={setters.renewals} />,
+              referrals: <ReferralMomentsPanel onStatus={setters.referrals} />,
+              notes: <CallNotesInbox clients={clients} onStatus={setters.notes} />,
+            }}
+          />
         </div>
 
-        {/* Subscriptions ending soon */}
-        <div className={`${selected ? 'hidden md:block' : ''} empty:hidden`}>
-          <RenewalsPanel />
+        {/* Phone: Tools tab */}
+        <div className={`${onPhone('tools')} md:hidden`}>
+          <h1 className="m-0 px-1 pt-1 pb-3 text-[28px] leading-tight font-bold tracking-tight">Tools</h1>
+          {toolGrid()}
         </div>
 
-        {/* Referral moments — who to ask now, by stage, with a WhatsApp ask */}
-        <div className={`${selected ? 'hidden md:block' : ''} empty:hidden`}>
-          <ReferralMomentsPanel />
-        </div>
-
-        {/* Review calls booked on cal.com */}
-        <div className={`${selected ? 'hidden md:block' : ''} empty:hidden`}>
-          <UpcomingCallsPanel clients={clients} />
-        </div>
-
-        {/* Recorded calls: notes ready to review / calls to file */}
-        <div className={`${selected ? 'hidden md:block' : ''} empty:hidden`}>
-          <CallNotesInbox clients={clients} />
-        </div>
-
-        {/* Main split view. Phones show one pane at a time: the list, or the
-            selected client full-screen with a back button. */}
-        <div className="flex gap-4 items-start">
+        {/* Clients: list + profile. Phones show one pane at a time: the list,
+            or the selected client full-screen with a back button. */}
+        <div id="clients" className={`${selected || phoneTab === 'clients' ? 'flex' : 'hidden md:flex'} gap-4 items-start scroll-mt-4`}>
 
           <div
             className={`${selected ? 'hidden md:flex' : 'flex'} w-full md:w-80 flex-shrink-0 flex-col bg-white rounded-3xl overflow-hidden md:sticky md:top-4 md:h-[calc(100vh-2rem)]`}
             style={{ boxShadow: '0 0 0 1px rgba(15,23,42,0.04)' }}
           >
-            <div className="px-4 pt-4 pb-1 flex items-center gap-2">
-              <Icon name="users" size={18} />
-              <span className="text-[17px] font-bold">Clients</span>
+            <div className="px-4 pt-4 pb-1 flex flex-col gap-1.5">
+              <div className="flex items-center gap-2">
+                <Icon name="users" size={18} />
+                <span className="text-[17px] font-bold">Clients</span>
+                <span className="text-[13px] font-medium text-[#64748b]">{activeClients.length} active</span>
+              </div>
+              {phaseCounts.length > 0 && (
+                <div className="flex items-center gap-x-3 gap-y-1 flex-wrap">
+                  {phaseCounts.map(({ phase, count, color }) => (
+                    <span key={phase} className="flex items-center gap-1 text-[12px] text-[#64748b]">
+                      <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />
+                      <b className="text-[#0f172a]">{count}</b> {phase}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="flex-1 min-h-0 flex flex-col">
             <ClientList
@@ -234,6 +295,41 @@ export default function DashboardPage() {
 
         </div>
       </div>
+
+      {/* Phone tab bar: Today · Clients · Tools */}
+      <nav
+        aria-label="Coach"
+        className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E7EB]"
+        style={{ background: 'rgba(255,255,255,0.94)', backdropFilter: 'saturate(180%) blur(16px)', WebkitBackdropFilter: 'saturate(180%) blur(16px)', paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        <div className="flex" style={{ height: 64 }}>
+          {([
+            { key: 'today', label: 'Today', icon: 'sun', badge: needCount },
+            { key: 'clients', label: 'Clients', icon: 'users', badge: 0 },
+            { key: 'tools', label: 'Tools', icon: 'grid', badge: 0 },
+          ] as { key: PhoneTab; label: string; icon: IconName; badge: number }[]).map((t) => {
+            const on = phoneTab === t.key && !(selected && t.key !== 'clients')
+            return (
+              <button
+                key={t.key}
+                type="button"
+                aria-current={on ? 'page' : undefined}
+                onClick={() => { setPhoneTab(t.key); setSelected(null); window.scrollTo(0, 0) }}
+                className="flex-1 flex flex-col items-center justify-center gap-0.5 relative"
+                style={{ color: on ? '#007A8A' : '#64748b' }}
+              >
+                <span className="relative">
+                  <Icon name={t.icon} size={25} strokeWidth={on ? 2.2 : 2} />
+                  {t.badge > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#DC2626] text-white text-[11px] font-bold flex items-center justify-center">{t.badge}</span>
+                  )}
+                </span>
+                <span className="text-[11px]" style={{ fontWeight: on ? 600 : 500 }}>{t.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      </nav>
     </div>
   )
 }

@@ -4,6 +4,7 @@
 import { go } from '@/lib/ui/navigate'
 import { confirmDialog } from '@/lib/ui/feedback'
 import { useEffect, useState } from 'react'
+import type { PanelStatus } from '@/components/dashboard/TodayBox'
 import { supabase } from '@/lib/supabase/client'
 import { levelFor } from '@/lib/constants/dailyCheckin'
 import { getClientXp } from '@/lib/supabase/queries/dailyCheckin'
@@ -41,7 +42,7 @@ type TalkingPoints = {
 // Dashboard panel: active clients whose subscription ends within 14 days (or
 // has already ended), with their results for the renewal conversation and
 // one-tap Renewed / Not renewing actions.
-export function RenewalsPanel() {
+export function RenewalsPanel({ onStatus }: { onStatus?: (s: PanelStatus) => void } = {}) {
   const [clients, setClients] = useState<RenewalClient[]>([])
   const [points, setPoints] = useState<Record<string, TalkingPoints>>({})
   const [error, setError] = useState<string | null>(null)
@@ -50,6 +51,11 @@ export function RenewalsPanel() {
   const [newEnd, setNewEnd] = useState('')
   const [busy, setBusy] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+
+  // Tab count for the dashboard's Today box
+  const n = loaded ? clients.length : 0
+  const show = loaded && (!!error || clients.length > 0)
+  useEffect(() => { onStatus?.({ count: n, show }) }, [n, show, onStatus])
 
   useEffect(() => {
     let cancelled = false
