@@ -9,6 +9,7 @@ import { CallNotesInbox } from '@/components/dashboard/CallNotesInbox'
 import { UpcomingCallsPanel } from '@/components/dashboard/UpcomingCallsPanel'
 import { TodayBox, useTodayStatuses, type TodayTab } from '@/components/dashboard/TodayBox'
 import { useClients, ClientSummary } from '@/hooks/useClients'
+import { useMessaged } from '@/hooks/useMessaged'
 import { ClientList } from '@/components/dashboard/ClientList'
 import { DetailPanel } from '@/components/dashboard/DetailPanel'
 import { PageLoader } from '@/components/ui/PageLoader'
@@ -52,7 +53,7 @@ export default function DashboardPage() {
 
   const { clients, loading, error, flagClient, saveNotes, setClientStatus } = useClients()
   const [selected, setSelected] = useState<ClientSummary | null>(null)
-  const [needs, setNeeds] = useState<{ today: string; needs: ClientNeed[] } | null>(null)
+  const [needs, setNeeds] = useState<{ today: string; needs: ClientNeed[]; synced?: boolean; messaged?: string[] } | null>(null)
 
   // Automatic risk score (lib/coach/needsYou.ts), refreshed after a manual flag
   const loadNeeds = useCallback(() => {
@@ -62,6 +63,15 @@ export default function DashboardPage() {
       .catch(() => {})
   }, [])
   useEffect(() => { if (!checking) loadNeeds() }, [checking, loadNeeds])
+  // Coming back to the tab (or from the phone to the laptop) picks up
+  // ticks made on the other device
+  useEffect(() => {
+    if (checking) return
+    const onVisible = () => { if (document.visibilityState === 'visible') loadNeeds() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [checking, loadNeeds])
+  const { messaged, mark: markMessaged } = useMessaged(needs?.today ?? null, needs ? { synced: !!needs.synced, messaged: needs.messaged || [] } : null)
 
   // The list and counts show the automatic tier; the detail panel keeps the
   // coach's own flag, which feeds into the score
@@ -82,7 +92,10 @@ export default function DashboardPage() {
   const { statuses, setters } = useTodayStatuses()
 
   // Needs you: the panel shows a list of amber/red clients (or "all on track")
-  const needCount = useMemo(() => (needs?.needs || []).filter((n) => n.tier !== 'green').length, [needs])
+  // Needs you counts down as he messages people: badge = still to message
+  const needList = useMemo(() => (needs?.needs || []).filter((n) => n.tier !== 'green'), [needs])
+  const needCount = needList.filter((n) => !messaged.includes(n.clientId)).length
+  const allMessaged = needList.length > 0 && needCount === 0
   useEffect(() => { if (needs) setters.needs({ count: needCount, show: true }) }, [needs, needCount, setters])
 
   const onFlag = async (id: string, risk: 'green' | 'amber' | 'red') => {
@@ -123,9 +136,9 @@ export default function DashboardPage() {
     document.getElementById('clients')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  const numbers: { label: string; value: number | null; color: string; onClick: () => void }[] = [
+  const numbers: { label: string; value: number | string | null; color: string; onClick: () => void }[] = [
     { label: 'Active', value: activeClients.length, color: '#0f172a', onClick: showClients },
-    { label: 'Need you', value: needs ? needCount : null, color: needCount ? '#DC2626' : '#16A34A', onClick: () => openTab('needs') },
+    { label: allMessaged ? 'All done' : needList.length > needCount ? 'To message' : 'Need you', value: needs ? (allMessaged ? '✓' : needCount) : null, color: needCount ? '#DC2626' : '#16A34A', onClick: () => openTab('needs') },
     { label: 'Calls', value: statuses.calls?.count ?? null, color: '#2563EB', onClick: () => openTab('calls') },
     { label: 'Renewals', value: statuses.renewals?.count ?? 0, color: statuses.renewals?.count ? '#D97706' : '#94a3b8', onClick: () => openTab('renewals') },
   ]
@@ -220,7 +233,7 @@ export default function DashboardPage() {
             onCollapsed={setTodayCollapsed}
             statuses={statuses}
             panels={{
-              needs: <NeedsYouPanel needs={needs?.needs ?? null} today={needs?.today ?? null} />,
+              needs: <NeedsYouPanel needs={needs?.needs ?? null} messaged={messaged} onMessaged={markMessaged} />,
               calls: <UpcomingCallsPanel clients={clients} onStatus={setters.calls} />,
               renewals: <RenewalsPanel onStatus={setters.renewals} />,
               referrals: <ReferralMomentsPanel onStatus={setters.referrals} />,
