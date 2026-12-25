@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 import { useClient } from '@/hooks/useClient'
 import { PageLoader } from '@/components/ui/PageLoader'
-import { getActivePlan, getLogs } from '@/lib/supabase/queries/workouts'
-import { describeTarget, formatSeconds, isoWeekday, todaysSession, youtubeSearchUrl } from '@/lib/utils/workouts'
+import { getActivePlan, getBackupPlan, getLogs } from '@/lib/supabase/queries/workouts'
+import { backupLogs, describeTarget, formatSeconds, isoWeekday, todaysSession, youtubeSearchUrl } from '@/lib/utils/workouts'
 import { getVideoEmbedUrl } from '@/lib/utils/video'
 import { addDaysIST, istDate, todayIST } from '@/lib/utils/istDate'
 import type { PlanSession, WorkoutLog, WorkoutPlan } from '@/lib/types/workouts'
@@ -22,6 +22,7 @@ export default function WorkoutPlanPage() {
   const { client, loading: clientLoading } = useClient()
 
   const [plan, setPlan] = useState<WorkoutPlan | null>(null)
+  const [backup, setBackup] = useState<WorkoutPlan | null>(null)
   const [logs, setLogs] = useState<WorkoutLog[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -34,9 +35,10 @@ export default function WorkoutPlanPage() {
     async function load() {
       try {
         if (!client) throw new Error('We could not find your client profile. Please sign out and sign in again.')
-        const [p, l] = await Promise.all([getActivePlan(client.id), getLogs(client.id, 60)])
+        const [p, l, b] = await Promise.all([getActivePlan(client.id), getLogs(client.id, 60), getBackupPlan(client.id).catch(() => null)])
         if (cancelled) return
         setPlan(p)
+        setBackup(b)
         setLogs(l)
         if (p) {
           const state = todaysSession(p, l, todayIST(), logDate)
@@ -70,8 +72,10 @@ export default function WorkoutPlanPage() {
 
   const today = todayIST()
   const state = todaysSession(plan, logs, today, logDate)
-  const todayId = state.kind === 'ready' || state.kind === 'done_today' ? state.session.id : null
-  const nextId = state.kind === 'rest_day' ? state.next?.id : state.kind === 'done_today' ? state.next?.id : null
+  // Backup done today: the gym session waits as the next one
+  const waiting = state.kind === 'ready' && backupLogs(logs).some((l) => logDate(l) === today) ? state.session.id : null
+  const todayId = !waiting && (state.kind === 'ready' || state.kind === 'done_today') ? state.session.id : null
+  const nextId = waiting && plan.schedule_type === 'rolling' ? waiting : state.kind === 'rest_day' ? state.next?.id : state.kind === 'done_today' ? state.next?.id : null
 
   const weekStart = addDaysIST(today, -(isoWeekday(today) - 1))
   const doneThisWeek = new Set(
@@ -79,6 +83,9 @@ export default function WorkoutPlanPage() {
       .filter((l) => l.status === 'completed' && l.plan_id === plan.id && logDate(l) >= weekStart)
       .map((l) => l.session_id)
   )
+
+  const backupThisWeek = backupLogs(logs).filter((l) => logDate(l) >= weekStart)
+  const backupDone = new Set(backupThisWeek.map((l) => l.session_id))
 
   let weekLabel: string | null = null
   if (plan.start_date) {
@@ -95,7 +102,7 @@ export default function WorkoutPlanPage() {
         <p className="text-[11px] tracking-[0.14em] uppercase font-semibold" style={{ color: CYAN }}>My Workout Plan</p>
         <h1 className="text-2xl font-bold text-white mt-1">{plan.name}</h1>
         <p className="text-sm text-[#94a3b8] mt-1">
-          {[weekLabel, `${plan.sessions_per_week} sessions / week`, `${doneThisWeek.size} done this week`].filter(Boolean).join(' · ')}
+          {[weekLabel, `${plan.sessions_per_week} sessions / week`, `${doneThisWeek.size + backupThisWeek.length} done this week`].filter(Boolean).join(' · ')}
         </p>
         {plan.schedule_type === 'rolling' && (
           <p className="text-xs text-[#64748b] mt-2">Do the sessions in order — if you miss a day, just pick up with the next one.</p>
@@ -117,6 +124,28 @@ export default function WorkoutPlanPage() {
           />
         ))}
       </div>
+
+      {backup && backup.plan_sessions.length > 0 && (
+        <div className="mt-8">
+          <h2 className="text-lg font-bold text-white">No gym today?</h2>
+          <p className="text-sm text-[#94a3b8] mt-1 mb-3">Do one of these instead. Same XP, and your gym plan waits where you left it.</p>
+          <div className="flex flex-col gap-3">
+            {backup.plan_sessions.map((s) => (
+              <SessionCard
+                key={s.id}
+                session={s}
+                isToday={false}
+                isNext={false}
+                done={backupDone.has(s.id)}
+                open={openId === s.id}
+                onToggle={() => setOpenId(openId === s.id ? null : s.id)}
+                videoFor={videoFor}
+                setVideoFor={setVideoFor}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </Shell>
   )
 }

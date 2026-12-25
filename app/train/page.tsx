@@ -9,7 +9,7 @@ import { Icon } from '@/components/ui/Icon'
 import { WorkoutCard } from '@/components/home/WorkoutCard'
 import { Badge, Card, Group, LargeTitle, Row, Screen, SectionTitle, Skeleton, T, ScreenSkeleton } from '@/components/ui/ios'
 import { getActivePlan, getLogs } from '@/lib/supabase/queries/workouts'
-import { isoWeekday, todaysSession } from '@/lib/utils/workouts'
+import { backupLogs, isoWeekday, todaysSession } from '@/lib/utils/workouts'
 import { addDaysIST, istDate, todayIST } from '@/lib/utils/istDate'
 import type { WorkoutLog, WorkoutPlan } from '@/lib/types/workouts'
 
@@ -44,10 +44,15 @@ export default function TrainPage() {
   const today = todayIST()
   const weekStart = addDaysIST(today, -(isoWeekday(today) - 1))
   const completed = logs.filter((l) => l.status === 'completed' && plan && l.plan_id === plan.id)
-  const doneDates = new Set(completed.map(logDate))
+  // Backup (no gym) workouts count for the week too
+  const backups = backupLogs(logs)
+  const doneDates = new Set([...completed, ...backups].map(logDate))
   const doneThisWeek = new Set(completed.filter((l) => logDate(l) >= weekStart).map((l) => l.session_id))
+  const sessionsThisWeek = doneThisWeek.size + backups.filter((l) => logDate(l) >= weekStart).length
   const state = plan ? todaysSession(plan, logs, today, logDate) : null
-  const todayId = state && (state.kind === 'ready' || state.kind === 'done_today') ? state.session.id : null
+  // Backup done today: the gym session is no longer today's
+  const didBackup = backups.some((l) => logDate(l) === today)
+  const todayId = state && !didBackup && (state.kind === 'ready' || state.kind === 'done_today') ? state.session.id : null
 
   const sessions = plan
     ? plan.schedule_type === 'weekdays'
@@ -74,7 +79,7 @@ export default function TrainPage() {
           <Card className="flex flex-col gap-3.5">
             <div className="flex items-center justify-between">
               <span className="text-base font-semibold">This week</span>
-              <span className="text-sm" style={{ color: T.ter }}>{doneThisWeek.size} of {plan.sessions_per_week} sessions</span>
+              <span className="text-sm" style={{ color: T.ter }}>{sessionsThisWeek} of {plan.sessions_per_week} sessions</span>
             </div>
             <div className="grid grid-cols-7 gap-1">
               {DAY_LETTERS.map((letter, i) => {

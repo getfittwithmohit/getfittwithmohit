@@ -10,6 +10,7 @@ import { PageLoader } from '@/components/ui/PageLoader'
 import {
   finishLog,
   getActivePlan,
+  getBackupPlan,
   getExerciseHistory,
   getIdentityStatement,
   getLogs,
@@ -117,12 +118,17 @@ export default function WorkoutPage() {
           start_date: null, weeks: null, progression_enabled: true, status: 'active', created_at: '', updated_at: '', plan_sessions: [],
         }
       } else {
-        if (!activePlan) throw new Error('Coach Mohit hasn’t set up your workout plan yet.')
-        planForTargets = activePlan
-        // A specific session can be chosen (e.g. "train anyway" on a rest day, or "do another day")
         const requested = params.get('session')
-        chosen = activePlan.plan_sessions.find((s) => s.id === requested) || null
-        if (!chosen) {
+        // The "No gym today?" option: a session from the client's backup plan
+        const backup = requested && !activePlan?.plan_sessions.some((s) => s.id === requested)
+          ? await getBackupPlan(client.id).catch(() => null)
+          : null
+        const backupSession = backup?.plan_sessions.find((s) => s.id === requested)
+        if (!activePlan && !backupSession) throw new Error('Coach Mohit hasn’t set up your workout plan yet.')
+        planForTargets = backup && backupSession ? backup : activePlan!
+        // A specific session can be chosen (e.g. "train anyway" on a rest day, or "do another day")
+        chosen = backupSession || activePlan?.plan_sessions.find((s) => s.id === requested) || null
+        if (!chosen && activePlan) {
           const state = todaysSession(activePlan, logs, istDate(), (l) => istDate(new Date(l.completed_at || l.started_at)))
           chosen = state.kind === 'ready' ? state.session : state.kind === 'done_today' || state.kind === 'rest_day' ? state.next : null
         }
@@ -131,7 +137,7 @@ export default function WorkoutPage() {
 
       const exercises = chosen.plan_exercises.map((pe) => pe.exercise!).filter(Boolean)
       const [{ log: started, sets }, hist] = await Promise.all([
-        own ? startOrResumeOwnLog(client.id) : startOrResumeLog(client.id, planForTargets.id, chosen),
+        own ? startOrResumeOwnLog(client.id) : startOrResumeLog(client.id, planForTargets.id, chosen, planForTargets.status === 'backup'),
         getExerciseHistory(client.id, exercises),
       ])
       if (cancelled) return
@@ -478,6 +484,11 @@ export default function WorkoutPage() {
             </div>
           </div>
 
+          {plan.status === 'backup' && (
+            <p className="text-[13px] text-[#cbd5e1] px-1 flex items-center gap-2">
+              <Check color="#22c55e" size={16} /> Counts for this week. Your gym plan is waiting where you left it
+            </p>
+          )}
           <p className="text-[13px] text-[#cbd5e1] px-1 flex items-center gap-2">
             <Check color="#22c55e" size={16} /> “Workout done” will be pre-ticked in today’s check-in
           </p>

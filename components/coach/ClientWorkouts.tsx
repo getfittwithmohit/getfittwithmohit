@@ -5,13 +5,16 @@ import { useEffect, useState } from 'react'
 import {
   copyPlan,
   getActivePlan,
+  getBackupPlan,
   getExercises,
   getLogs,
   getPainFlags,
   getPlanList,
   getSetsForLog,
+  removeBackupPlan,
   resolvePainFlag,
   sendHighFive,
+  setBackupPlan,
   type PlanListItem,
 } from '@/lib/supabase/queries/workouts'
 import { formatKg, formatSeconds } from '@/lib/utils/workouts'
@@ -19,6 +22,7 @@ import { ExportPlanButton } from '@/components/workouts/ExportPlanButton'
 import { formatDayLabel, istDate, todayIST } from '@/lib/utils/istDate'
 import type { Exercise, PainFlag, WorkoutLog, WorkoutPlan, WorkoutSet } from '@/lib/types/workouts'
 import { go } from '@/lib/ui/navigate'
+import { confirmDialog, toast } from '@/lib/ui/feedback'
 
 const FEEL_LABEL = { easy: 'Easy', right: 'Just right', brutal: 'Brutal' } as const
 
@@ -26,6 +30,8 @@ const FEEL_LABEL = { easy: 'Easy', right: 'Just right', brutal: 'Brutal' } as co
 // every set, pain reports, and one-tap high-fives.
 export function ClientWorkouts({ clientId, clientName }: { clientId: string; clientName?: string }) {
   const [plan, setPlan] = useState<WorkoutPlan | null>(null)
+  const [backup, setBackup] = useState<WorkoutPlan | null>(null)
+  const [backupTemplateId, setBackupTemplateId] = useState('')
   const [templates, setTemplates] = useState<PlanListItem[]>([])
   const [logs, setLogs] = useState<WorkoutLog[]>([])
   const [flags, setFlags] = useState<PainFlag[]>([])
@@ -39,10 +45,11 @@ export function ClientWorkouts({ clientId, clientName }: { clientId: string; cli
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([getActivePlan(clientId), getPlanList(), getLogs(clientId, 30), getPainFlags(clientId), getExercises()])
-      .then(([p, list, l, f, ex]) => {
+    Promise.all([getActivePlan(clientId), getPlanList(), getLogs(clientId, 30), getPainFlags(clientId), getExercises(), getBackupPlan(clientId)])
+      .then(([p, list, l, f, ex, b]) => {
         if (cancelled) return
         setPlan(p)
+        setBackup(b)
         setTemplates(list.filter((t) => !t.client_id && t.kind !== 'session'))
         setLogs(l.filter((x) => x.status === 'completed'))
         setFlags(f)
@@ -62,6 +69,37 @@ export function ClientWorkouts({ clientId, clientName }: { clientId: string; cli
       go(`/coach/dashboard/workouts/plans/${id}`)
     } catch (err) {
       setError((err as Error).message)
+      setBusy(false)
+    }
+  }
+
+  const saveBackup = async () => {
+    if (!backupTemplateId) return
+    setBusy(true)
+    setError(null)
+    try {
+      await setBackupPlan(backupTemplateId, clientId)
+      setBackup(await getBackupPlan(clientId))
+      setBackupTemplateId('')
+      toast('Backup plan added. They’ll see it in Train.', 'success')
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const dropBackup = async () => {
+    if (!backup) return
+    if (!(await confirmDialog(`Remove the backup plan “${backup.name}”? Workouts they’ve done from it stay in their history.`, { confirmLabel: 'Remove', destructive: true }))) return
+    setBusy(true)
+    setError(null)
+    try {
+      await removeBackupPlan(backup.id)
+      setBackup(null)
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
       setBusy(false)
     }
   }
@@ -159,6 +197,41 @@ export function ClientWorkouts({ clientId, clientName }: { clientId: string; cli
         </div>
       </div>
 
+      {(plan || backup) && (
+        <div className="bg-white rounded-3xl shadow-[0_0_0_1px_rgba(15,23,42,0.05)] p-5 flex flex-col gap-3">
+          <div>
+            <p className="text-xs font-bold text-[#475569] uppercase tracking-[0.12em]">Backup plan · no gym</p>
+            <p className="text-xs text-[#94a3b8] mt-1">
+              Shows in Train as “No gym today? Do this instead”. Same XP, counts for the week, and their gym plan waits.
+            </p>
+          </div>
+          {backup && (
+            <div className="flex flex-wrap justify-between items-center gap-3">
+              <div>
+                <p className="text-base font-semibold text-[#0f172a]">{backup.name}</p>
+                <p className="text-xs text-[#94a3b8]">{backup.plan_sessions.length} session{backup.plan_sessions.length === 1 ? '' : 's'}</p>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={dropBackup} disabled={busy} className="h-9 px-4 rounded-lg border border-[#e2e8f0] text-[#ef4444] text-sm font-medium disabled:opacity-50">Remove</button>
+                <Link href={`/coach/dashboard/workouts/plans/${backup.id}`} className="h-9 px-4 rounded-lg bg-[#1a1f3a] text-[#00D4E8] text-sm font-medium flex items-center">Edit backup</Link>
+              </div>
+            </div>
+          )}
+          <div className={`flex flex-wrap items-end gap-2 ${backup ? 'pt-2 border-t border-[#f1f5f9]' : ''}`}>
+            <label className="flex flex-col gap-1 text-xs text-[#64748b]">
+              {backup ? 'Replace with a template' : 'Choose a home template'}
+              <select value={backupTemplateId} onChange={(e) => setBackupTemplateId(e.target.value)} className="h-9 px-2 text-sm border border-[#e2e8f0] rounded-lg bg-white">
+                <option value="">Choose…</option>
+                {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </label>
+            <button onClick={saveBackup} disabled={busy || !backupTemplateId} className="h-9 px-4 rounded-lg border border-[#1a1f3a] text-sm font-medium disabled:opacity-40">
+              {busy ? 'Saving…' : backup ? 'Replace backup' : 'Add backup plan'}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-3 gap-2">
         <Tile label="Sessions (28 days)" value={String(last28)} />
         <Tile label="Total sessions" value={String(logs.length)} />
@@ -176,6 +249,7 @@ export function ClientWorkouts({ clientId, clientName }: { clientId: string; cli
                 <p className="text-xs text-[#94a3b8]">
                   {formatDayLabel(istDate(new Date(l.completed_at || l.started_at)))}
                   {l.status === 'in_progress' ? ' · not finished' : !l.completed_at ? ' · marked done (no sets)' : ''}
+                  {l.entry_type === 'backup' ? ' · backup (no gym)' : ''}
                   {!l.plan_id && !l.session_id ? ' · own workout' : ''}
                   {l.duration_seconds ? ` · ${formatSeconds(l.duration_seconds)}` : ''}
                   {l.total_volume_kg ? ` · ${Math.round(l.total_volume_kg).toLocaleString('en-IN')} kg` : ''}

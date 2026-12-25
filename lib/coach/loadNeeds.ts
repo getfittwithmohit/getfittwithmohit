@@ -21,6 +21,16 @@ export async function loadNeeds(admin: SupabaseClient, today: string, breaks: Ma
     if (r.error) throw new Error(r.error.message)
   }
 
+  // For the "no-gym workouts in a row" flag. entry_type comes from a later
+  // migration, so a failure here only drops that one flag.
+  const recentLogs = await admin
+    .from('workout_logs')
+    .select('client_id, entry_type, started_at')
+    .eq('status', 'completed')
+    .gte('started_at', new Date(Date.now() - 21 * 86400000).toISOString())
+    .order('started_at', { ascending: false })
+  if (recentLogs.error) console.warn('Needs you: could not load recent workouts:', recentLogs.error.message)
+
   // Before a client has ever checked in, "last check-in" means the whole
   // history — fetch the latest date for anyone with nothing in the window
   const inWindow = new Set((daily.data || []).map((d) => d.client_id))
@@ -38,6 +48,7 @@ export async function loadNeeds(admin: SupabaseClient, today: string, breaks: Ma
     support: support.data || [],
     workoutDays: workouts.data || [],
     plans: plans.data || [],
+    recentLogs: recentLogs.data || [],
     weekly: weekly.data || [],
     breaks,
   })

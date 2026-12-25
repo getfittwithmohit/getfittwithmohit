@@ -6,6 +6,7 @@ import type {
   PainFlag,
   PlanExercise,
   PlanSession,
+  PlanStatus,
   WorkoutLog,
   WorkoutPlan,
   WorkoutSet,
@@ -121,7 +122,7 @@ export interface PlanListItem {
   name: string
   client_id: string | null
   client_name: string | null
-  status: 'active' | 'archived'
+  status: PlanStatus
   schedule_type: 'rolling' | 'weekdays'
   start_date: string | null
   updated_at: string
@@ -199,6 +200,28 @@ export async function copyPlan(planId: string, clientId: string | null, startDat
   })
   if (error || !data) fail(clientId ? 'Could not assign the plan' : 'Could not save the template', error)
   return data as string
+}
+
+const needsBackupSql = (error: { message?: string } | null) =>
+  /gfm_set_backup_plan|schema cache|status_check/i.test(error?.message || '')
+    ? 'Run supabase/workout_backup_plan.sql in Supabase first.'
+    : null
+
+/** Copy a template to a client as their backup (no gym) plan. Their active plan is not touched. */
+export async function setBackupPlan(templateId: string, clientId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('gfm_set_backup_plan', { p_plan_id: templateId, p_client_id: clientId })
+  if (error || !data) fail(needsBackupSql(error) || 'Could not add the backup plan', error)
+  return data as string
+}
+
+/** Take a backup plan away from the client. Archived, so their history stays. */
+export async function removeBackupPlan(planId: string) {
+  const { error } = await supabase
+    .from('workout_plans')
+    .update({ status: 'archived', updated_at: new Date().toISOString() })
+    .eq('id', planId)
+    .eq('status', 'backup')
+  if (error) fail('Could not remove the backup plan', error)
 }
 
 export async function addSession(planId: string, label: string, name: string, sortOrder: number): Promise<PlanSession> {
@@ -333,6 +356,18 @@ export async function getActivePlan(clientId: string): Promise<WorkoutPlan | nul
   return data ? normalisePlan(data) : null
 }
 
+/** The client's backup plan for days without a gym, if the coach gave them one. */
+export async function getBackupPlan(clientId: string): Promise<WorkoutPlan | null> {
+  const { data, error } = await supabase
+    .from('workout_plans')
+    .select(PLAN_SELECT)
+    .eq('client_id', clientId)
+    .eq('status', 'backup')
+    .maybeSingle()
+  if (error) fail('Could not load your backup plan', error)
+  return data ? normalisePlan(data) : null
+}
+
 export async function getLogs(clientId: string, limit = 30): Promise<WorkoutLog[]> {
   const { data, error } = await supabase
     .from('workout_logs')
@@ -403,7 +438,7 @@ export async function getIdentityStatement(clientId: string): Promise<string | n
 }
 
 /** Continue today's unfinished workout of this session, or start a new one. */
-export async function startOrResumeLog(clientId: string, planId: string, session: PlanSession): Promise<{ log: WorkoutLog; sets: WorkoutSet[] }> {
+export async function startOrResumeLog(clientId: string, planId: string, session: PlanSession, backup = false): Promise<{ log: WorkoutLog; sets: WorkoutSet[] }> {
   const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString()
   const { data: open, error: openError } = await supabase
     .from('workout_logs')
@@ -420,7 +455,7 @@ export async function startOrResumeLog(clientId: string, planId: string, session
 
   const { data, error } = await supabase
     .from('workout_logs')
-    .insert({ client_id: clientId, plan_id: planId, session_id: session.id, session_name: `${session.name}` })
+    .insert({ client_id: clientId, plan_id: planId, session_id: session.id, session_name: `${session.name}`, ...(backup ? { entry_type: 'backup' } : {}) })
     .select()
     .single()
   if (error || !data) fail('Could not start your workout', error)

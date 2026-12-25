@@ -39,7 +39,7 @@ export function PlansList() {
   if (loading) return <p className="text-sm text-[#94a3b8] text-center py-16">Loading plans…</p>
 
   const templates = plans.filter((p) => !p.client_id && p.kind !== 'session')
-  const clientPlans = plans.filter((p) => p.client_id && (showArchived || p.status === 'active'))
+  const clientPlans = plans.filter((p) => p.client_id && (showArchived || p.status !== 'archived'))
 
   const Row = ({ p }: { p: PlanListItem }) => (
     <a
@@ -53,7 +53,7 @@ export function PlansList() {
         <span className="block text-xs text-[#94a3b8] mt-0.5">
           {p.session_count} session{p.session_count === 1 ? '' : 's'} · {p.schedule_type === 'rolling' ? 'Rolling' : 'Fixed weekdays'}
           {p.start_date ? ` · starts ${formatDayLabel(p.start_date)}` : ''}
-          {p.status === 'archived' ? ' · archived' : ''}
+          {p.status === 'archived' ? ' · archived' : p.status === 'backup' ? ' · backup (no gym)' : ''}
         </span>
       </span>
       <span className="text-xs text-[#2563eb]">Open →</span>
@@ -98,7 +98,7 @@ export function PlansList() {
         <div className="flex items-end justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-[#0f172a]">Client plans</h2>
-            <p className="text-xs text-[#94a3b8]">Each client has one active plan. Assign from a template, or from the client’s profile.</p>
+            <p className="text-xs text-[#94a3b8]">Each client has one active plan, plus an optional backup for days without a gym. Assign from a template, or from the client’s profile.</p>
           </div>
           <label className="flex items-center gap-2 text-xs text-[#64748b]">
             <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
