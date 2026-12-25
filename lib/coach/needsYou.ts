@@ -1,5 +1,5 @@
 import { addDaysIST, istDate } from '@/lib/utils/istDate'
-import { isoWeekday } from '@/lib/utils/workouts'
+import { backupStreak, isoWeekday } from '@/lib/utils/workouts'
 import { restartDate, type ClientBreak } from '@/lib/utils/programmeWeek'
 
 // "Who needs me today": an automatic risk score per client from the last 7
@@ -11,6 +11,7 @@ import { restartDate, type ClientBreak } from '@/lib/utils/programmeWeek'
 //   No daily check-in for 3+ days (or none yet) ......... 35   (2 days: 15)
 //   Missed 3+ of the last 7 daily check-ins ............. 15
 //   Workouts well under plan (done < planned − 1) ....... 15
+//   3+ backup (no gym) workouts in a row ................ 20
 //   No weekly check-in in the last 8 days (Mon–Thu) ...... 15
 //   Weight up 0.5 kg+ week on week ...................... 10
 //   Low energy (avg ≤ 4) or sleep (avg < 6 h) ........... 10
@@ -20,7 +21,7 @@ import { restartDate, type ClientBreak } from '@/lib/utils/programmeWeek'
 // back from a break (counted from the day they came back).
 
 export type Tier = 'red' | 'amber' | 'green'
-export type ReasonKind = 'support' | 'silent' | 'missed' | 'workouts' | 'weekly' | 'weight' | 'wellbeing' | 'flag'
+export type ReasonKind = 'support' | 'silent' | 'missed' | 'workouts' | 'backup' | 'weekly' | 'weight' | 'wellbeing' | 'flag'
 
 export interface Reason {
   kind: ReasonKind
@@ -46,6 +47,7 @@ export interface NeedsInput {
   support: { client_id: string; checkin_date: string; support_message: string | null }[] // open requests
   workoutDays: { client_id: string; completed_at: string }[] // completed app workouts, last 7 days
   plans: { client_id: string; sessions_per_week: number | null }[] // active plans
+  recentLogs?: { client_id: string; entry_type: string | null; started_at: string }[] // finished workouts, newest first
   weekly: { client_id: string; week_number: number | null; weight_kg: number | string | null; submitted_at: string | null }[]
   breaks?: Map<string, ClientBreak[]>
 }
@@ -75,6 +77,7 @@ export function computeNeeds(input: NeedsInput): ClientNeed[] {
   const daily = by(input.daily)
   const support = by(input.support)
   const workouts = by(input.workoutDays)
+  const recentLogs = by(input.recentLogs || [])
   const weekly = by(input.weekly)
   const plans = new Map(input.plans.map((p) => [p.client_id, p.sessions_per_week || 0]))
 
@@ -125,6 +128,14 @@ export function computeNeeds(input: NeedsInput): ClientNeed[] {
       const days = new Set((workouts.get(c.id) || []).map((w) => istDate(new Date(w.completed_at))))
       for (const r of rows) if (r.checkin_date >= weekAgo && (r.workout_status === 'done' || r.workout_status === 'modified')) days.add(r.checkin_date)
       if (days.size < planned - 1) add('workouts', 15, `${days.size} of ${planned} workouts in the last 7 days`)
+    }
+
+    // Backup (no gym) workouts in a row: they may need a proper home plan
+    const trained = (recentLogs.get(c.id) || []).filter((l) => !back || istDate(new Date(l.started_at)) >= start!)
+    const inARow = backupStreak(trained.map((l) => l.entry_type))
+    const lastBackup = trained.find((l) => l.entry_type === 'backup')
+    if (inARow >= 3 && lastBackup && istDate(new Date(lastBackup.started_at)) >= weekAgo) {
+      add('backup', 20, `${inARow} no-gym workouts in a row`)
     }
 
     // Weekly check-in: due Fri–Sun, so chase Mon–Thu if nothing came in over
@@ -193,6 +204,8 @@ export function draftMessage(name: string, reasons: Reason[]): string {
       return `Hey ${name} 👋 ${top.text.toLowerCase()}. Progress leaks on the missed days. What got in the way? Tell me and we’ll plan around it 🙏${also}`
     case 'workouts':
       return `Hey ${name} 💪 ${top.text}. What’s making it hard — time, energy, or something else? Let’s adjust the plan so it fits your week.${also}`
+    case 'backup':
+      return `Hey ${name} 💪 Love that you’re still training without the gym! Is getting to the gym a problem right now? If yes, tell me and I’ll build you a proper home plan.${also}`
     case 'weekly':
       return `Hey ${name} 📝 Your weekly check-in is still pending. It takes about 10 minutes. Can you do it today so I can review your progress?${also}`
     case 'weight':

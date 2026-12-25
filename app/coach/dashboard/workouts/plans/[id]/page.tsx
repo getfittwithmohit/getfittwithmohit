@@ -160,7 +160,7 @@ export default function PlanBuilderPage() {
             <p className="text-white/40 text-xs mt-0.5">
               {isLibrary
                 ? `Session library${session && hiit ? ` · HIIT ${FORMATS[session.format].label}` : ''}`
-                : <>{isTemplate ? 'Template' : `${clientName || 'Client'}’s plan`} · {plan.status === 'archived' ? 'Archived' : 'Active'}</>}
+                : <>{isTemplate ? 'Template' : `${clientName || 'Client'}’s plan`} · {plan.status === 'archived' ? 'Archived' : plan.status === 'backup' ? 'Backup for days without a gym' : 'Active'}</>}
             </p>
           </div>
           {!isLibrary && <div className="flex gap-2 flex-wrap">

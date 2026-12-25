@@ -74,6 +74,38 @@ export function todaysSession(
   return { kind: 'ready', session: nextSession }
 }
 
+// ── Backup plan (no gym today) ───────────────────────────────────────────────
+
+/** Which backup session to offer: the one after the last backup session done. */
+export function nextBackupSession(
+  backup: WorkoutPlan | null,
+  logs: WorkoutLog[],
+  today: string,
+  logDate: (log: WorkoutLog) => string
+): PlanSession | null {
+  if (!backup) return null
+  const usable = { ...backup, schedule_type: 'rolling' as const, plan_sessions: backup.plan_sessions.filter((s) => s.plan_exercises.length > 0) }
+  const state = todaysSession(usable, logs, today, logDate)
+  return state.kind === 'ready' ? state.session : state.kind === 'done_today' ? state.next : null
+}
+
+/** Finished backup workouts. These count for the week but never move the gym plan on. */
+export const backupLogs = (logs: WorkoutLog[]) => logs.filter((l) => l.status === 'completed' && l.entry_type === 'backup')
+
+/**
+ * Backup workouts in a row since the last gym session. `types` = entry types
+ * of finished workouts, newest first; the client's own workouts are skipped.
+ */
+export function backupStreak(types: (string | null | undefined)[]): number {
+  let n = 0
+  for (const t of types) {
+    if (t === 'own') continue
+    if (t !== 'backup') break
+    n++
+  }
+  return n
+}
+
 // ── Personal bests ───────────────────────────────────────────────────────────
 
 // Estimated one-rep max (Epley). Lets "62.5 × 8" and "65 × 6" be compared.

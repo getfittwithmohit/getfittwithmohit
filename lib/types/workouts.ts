@@ -67,6 +67,8 @@ export interface PlanSession {
 
 export type SessionFormat = 'sets' | 'intervals' | 'tabata' | 'emom' | 'amrap' | 'circuit'
 
+export type PlanStatus = 'active' | 'archived' | 'backup'
+
 export interface WorkoutPlan {
   id: string
   client_id: string | null
@@ -76,7 +78,8 @@ export interface WorkoutPlan {
   start_date: string | null
   weeks: number | null
   progression_enabled: boolean
-  status: 'active' | 'archived'
+  /** 'backup' = the client's home plan for days without a gym (supabase/workout_backup_plan.sql) */
+  status: PlanStatus
   /** 'session' = one reusable session in the coach's Session Library */
   kind?: 'plan' | 'session'
   created_at: string
@@ -97,11 +100,11 @@ export interface WorkoutLog {
   total_volume_kg: number | null
   feel: Feel | null
   coach_high_five: boolean
-  /** plan = logged plan session · marked = "already did this one" (no sets) · own = client's own workout */
+  /** plan = logged plan session · marked = "already did this one" (no sets) · own = client's own workout · backup = from the backup (no gym) plan */
   entry_type?: EntryType
 }
 
-export type EntryType = 'plan' | 'marked' | 'own'
+export type EntryType = 'plan' | 'marked' | 'own' | 'backup'
 
 export interface WorkoutSet {
   id: string

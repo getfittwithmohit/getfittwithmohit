@@ -1,10 +1,10 @@
 import { supabase } from '@/lib/supabase/client'
-import { getActivePlan, getIdentityStatement, getLogs } from '@/lib/supabase/queries/workouts'
+import { getActivePlan, getBackupPlan, getIdentityStatement, getLogs } from '@/lib/supabase/queries/workouts'
 import { getTodayIdea } from '@/lib/supabase/queries/peakIdeas'
 import { getClientXp } from '@/lib/supabase/queries/dailyCheckin'
 import { checkinStreak, STREAK_LOOKBACK_DAYS } from '@/lib/checkin/streak'
 import { getClientBreaks } from '@/lib/supabase/queries/breaks'
-import { isoWeekday, todaysSession } from '@/lib/utils/workouts'
+import { backupLogs, isoWeekday, nextBackupSession, todaysSession } from '@/lib/utils/workouts'
 import { addDaysIST, istDate, todayIST } from '@/lib/utils/istDate'
 import type { IconName } from '@/components/ui/Icon'
 import { photosDue } from '@/lib/photos/progressPhotos'
@@ -68,7 +68,7 @@ const settle = async <T,>(p: Promise<T>): Promise<T | null> => {
 export async function loadToday(client: { id: string; current_week: number; phase?: string }): Promise<TodayData> {
   const today = todayIST()
 
-  const [ritualRow, idea, plan, logs, checkins, xp, meals, setup, eat, identity, breaks] = await Promise.all([
+  const [ritualRow, idea, plan, logs, checkins, xp, meals, setup, eat, identity, breaks, backup] = await Promise.all([
     settle(Promise.resolve(supabase.from('daily_rituals').select('completed_at').eq('client_id', client.id).eq('date', today).maybeSingle()).then((r) => r.data)),
     settle(getTodayIdea(client.id)),
     settle(getActivePlan(client.id)),
@@ -80,6 +80,7 @@ export async function loadToday(client: { id: string; current_week: number; phas
     settle(loadEat(today)),
     settle(getIdentityStatement(client.id)),
     settle(getClientBreaks(client.id)),
+    settle(getBackupPlan(client.id)),
   ])
 
   const steps: TodayStep[] = []
@@ -105,7 +106,7 @@ export async function loadToday(client: { id: string; current_week: number; phas
   }
 
   if (plan && plan.plan_sessions.length) {
-    steps.push(workoutStep(plan, logs || [], today))
+    steps.push(workoutStep(plan, backup, logs || [], today))
   }
 
   const mealList = meals?.meals || []
@@ -187,12 +188,18 @@ function eatStep({ meals, target, ticks }: { meals: PlanMeal[]; target: number; 
   }
 }
 
-function workoutStep(plan: WorkoutPlan, logs: WorkoutLog[], today: string): TodayStep {
+function workoutStep(plan: WorkoutPlan, backup: WorkoutPlan | null, logs: WorkoutLog[], today: string): TodayStep {
   const state = todaysSession(plan, logs, today, logDate)
   const base = { key: 'workout' as const, icon: 'dumbbell' as IconName, when: 'Workout' }
+  // Did the backup (no gym) workout: today is done, the gym plan waits
+  const home = state.kind === 'done_today' ? undefined : backupLogs(logs).find((l) => logDate(l) === today)
+  if (home) {
+    const next = plan.schedule_type === 'rolling' && state.kind === 'ready' ? state.session.name : null
+    return { ...base, title: home.session_name, meta: '', doneNote: next ? `Done · next gym day: ${next}` : 'Done · recover well', cta: '', href: '/workout/plan', done: true }
+  }
   if (state.kind === 'ready') {
     const s = state.session
-    return { ...base, title: s.name, meta: `${s.label} · ${isHiit(s) ? `HIIT ${FORMATS[s.format].label}` : `${s.plan_exercises.length} exercises`} · ~${sessionMinutes(s)} min`, doneNote: '', cta: 'Start workout', href: '/workout', done: false }
+    return { ...base, title: s.name, meta: `${s.label} · ${isHiit(s) ? `HIIT ${FORMATS[s.format].label}` : `${s.plan_exercises.length} exercises`} · ~${sessionMinutes(s)} min${nextBackupSession(backup, logs, today, logDate) ? ' · no gym? See Train' : ''}`, doneNote: '', cta: 'Start workout', href: '/workout', done: false }
   }
   if (state.kind === 'done_today') {
     return { ...base, title: state.session.name, meta: '', doneNote: state.next ? `Done · next up: ${state.next.name}` : 'Done · recover well', cta: '', href: '/workout/plan', done: true }

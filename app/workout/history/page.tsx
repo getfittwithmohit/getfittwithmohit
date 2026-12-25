@@ -151,6 +151,7 @@ export default function WorkoutHistoryPage() {
                   <span className="block text-sm" style={{ color: T.ter }}>
                     {[
                       date,
+                      log.entry_type === 'backup' ? 'no-gym backup' : null,
                       marked ? 'marked done' : unfinished ? 'not finished' : null,
                       log.duration_seconds ? formatSeconds(log.duration_seconds) : null,
                       log.total_volume_kg ? `${Math.round(log.total_volume_kg).toLocaleString('en-IN')} kg` : null,

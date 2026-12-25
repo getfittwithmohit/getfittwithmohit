@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { getActivePlan, getLogs, markSessionDone, undoMarkedDone } from '@/lib/supabase/queries/workouts'
-import { todaysSession, type TodayState } from '@/lib/utils/workouts'
+import { getActivePlan, getBackupPlan, getLogs, markSessionDone, undoMarkedDone } from '@/lib/supabase/queries/workouts'
+import { backupLogs, nextBackupSession, todaysSession, type TodayState } from '@/lib/utils/workouts'
 import { addDaysIST, istDate, todayIST } from '@/lib/utils/istDate'
 import { confirmDialog, toast } from '@/lib/ui/feedback'
 import { friendlyError } from '@/lib/utils/network'
@@ -18,21 +18,22 @@ const WEEKDAYS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 // also pick any other session, or mark this one done if they trained
 // without logging it (so it doesn't keep coming back).
 export function WorkoutCard({ clientId, onChange }: { clientId: string; onChange?: () => void }) {
-  const [data, setData] = useState<{ plan: WorkoutPlan; logs: WorkoutLog[] } | null>(null)
+  const [data, setData] = useState<{ plan: WorkoutPlan; backup: WorkoutPlan | null; logs: WorkoutLog[] } | null>(null)
   const [tick, setTick] = useState(0)
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([getActivePlan(clientId), getLogs(clientId, 40)])
-      .then(([plan, logs]) => { if (!cancelled && plan) setData({ plan, logs }) })
+    // A backup plan that fails to load only hides the "No gym today?" option
+    Promise.all([getActivePlan(clientId), getLogs(clientId, 40), getBackupPlan(clientId).catch(() => null)])
+      .then(([plan, logs, backup]) => { if (!cancelled && plan) setData({ plan, backup, logs }) })
       .catch(() => {}) // the card is optional; never break the screen over it
     return () => { cancelled = true }
   }, [clientId, tick])
 
   if (!data) return null
-  const { plan, logs } = data
+  const { plan, backup, logs } = data
   const today = todayIST()
   const logDate = (l: WorkoutLog) => istDate(new Date(l.completed_at || l.started_at))
   const state: TodayState = todaysSession(plan, logs, today, logDate)
@@ -40,9 +41,13 @@ export function WorkoutCard({ clientId, onChange }: { clientId: string; onChange
 
   const completed = logs.filter((l) => l.status === 'completed')
   const weekStart = addDaysIST(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7))
-  const doneThisWeek = completed.filter((l) => l.plan_id === plan.id && logDate(l) >= weekStart).length
+  const doneThisWeek = completed.filter((l) => (l.plan_id === plan.id || l.entry_type === 'backup') && logDate(l) >= weekStart).length
   const lastHighFive = completed.find((l) => l.coach_high_five)
   const missedLately = completed.length > 0 && logDate(completed[0]) <= addDaysIST(today, -4)
+
+  // Did the backup workout today: today is done, and the gym plan waits
+  const backupToday = state.kind === 'done_today' ? undefined : backupLogs(logs).find((l) => logDate(l) === today)
+  const backupSession = state.kind === 'ready' && !backupToday ? nextBackupSession(backup, logs, today, logDate) : null
 
   const session = state.kind === 'ready' ? state.session : state.kind === 'done_today' ? state.session : state.next
   const exerciseCount = session?.plan_exercises.length || 0
@@ -89,12 +94,19 @@ export function WorkoutCard({ clientId, onChange }: { clientId: string; onChange
     <div className="rounded-3xl p-6 mb-3 flex flex-col gap-4 text-white" style={{ background: 'linear-gradient(160deg, #1a1f3a 0%, #121732 100%)', border: '1px solid rgba(0,212,232,0.25)' }}>
       <div className="flex justify-between items-center">
         <p className="text-[11px] tracking-[0.14em] uppercase text-[#94a3b8] font-semibold">
-          {state.kind === 'done_today' ? 'Done today' : state.kind === 'rest_day' ? 'Rest day' : missedLately ? 'Welcome back' : 'Today’s session'}
+          {state.kind === 'done_today' || backupToday ? 'Done today' : state.kind === 'rest_day' ? 'Rest day' : missedLately ? 'Welcome back' : 'Today’s session'}
         </p>
         <p className="text-xs text-[#94a3b8]">{doneThisWeek}/{plan.sessions_per_week} this week</p>
       </div>
 
-      {state.kind === 'done_today' ? (
+      {backupToday ? (
+        <div className="flex flex-col gap-1">
+          <h2 className="text-2xl font-bold">✓ {backupToday.session_name} done</h2>
+          <p className="text-sm text-[#cbd5e1]">
+            You still showed up. {plan.schedule_type === 'rolling' && session ? `Next gym day: ${session.label} · ${session.name}` : 'Recover well tonight.'}
+          </p>
+        </div>
+      ) : state.kind === 'done_today' ? (
         <div className="flex flex-col gap-1">
           <h2 className="text-2xl font-bold">✓ {state.session.name} done</h2>
           <p className="text-sm text-[#cbd5e1]">{state.next ? `Next up: ${state.next.label} · ${state.next.name}` : 'Recover well tonight.'}</p>
@@ -113,19 +125,33 @@ export function WorkoutCard({ clientId, onChange }: { clientId: string; onChange
         </div>
       )}
 
-      {state.kind === 'ready' && (
+      {state.kind === 'ready' && !backupToday && (
         <Link href={`/workout?session=${state.session.id}`} className="h-[58px] rounded-[18px] flex items-center justify-center gap-2.5 text-[17px] font-bold" style={{ background: CYAN, color: '#0a0f1a' }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="#0a0f1a" aria-hidden="true"><polygon points="7,4 20,12 7,20" /></svg>
           {missedLately ? 'Start your comeback' : 'Start workout'}
         </Link>
       )}
-      {state.kind === 'rest_day' && state.next && (
+      {backupSession && (
+        <Link
+          href={`/workout?session=${backupSession.id}`}
+          className="rounded-2xl px-4 py-3 flex items-center justify-between gap-3 bg-white/5 border border-white/15"
+        >
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold">No gym today? Do this instead</span>
+            <span className="block text-[13px] text-[#94a3b8] truncate">
+              {backupSession.name} · ~{sessionMinutes(backupSession)} min · same XP
+            </span>
+          </span>
+          <span className="text-sm font-semibold flex-shrink-0" style={{ color: CYAN }}>Start ›</span>
+        </Link>
+      )}
+      {state.kind === 'rest_day' && !backupToday && state.next && (
         <Link href={`/workout?session=${state.next.id}`} className="h-12 rounded-2xl flex items-center justify-center text-sm font-semibold" style={{ border: `1px solid ${CYAN}`, color: CYAN }}>
           Train anyway
         </Link>
       )}
 
-      {state.kind === 'ready' && plan.schedule_type === 'rolling' && (
+      {state.kind === 'ready' && !backupToday && plan.schedule_type === 'rolling' && (
         <div className="grid grid-cols-2 gap-2">
           <button onClick={() => markDone(state.session)} disabled={busy} className="h-11 rounded-xl text-[13px] font-semibold border border-white/15 text-[#e2e8f0] disabled:opacity-50">
             Already did this one
@@ -135,7 +161,7 @@ export function WorkoutCard({ clientId, onChange }: { clientId: string; onChange
           </button>
         </div>
       )}
-      {!(state.kind === 'ready' && plan.schedule_type === 'rolling') && (
+      {!(state.kind === 'ready' && !backupToday && plan.schedule_type === 'rolling') && (
         <button onClick={() => setPicking((p) => !p)} className="h-11 rounded-xl text-[13px] font-semibold border border-white/15 text-[#e2e8f0]">
           {picking ? 'Close' : 'Do a different session'}
         </button>
@@ -161,7 +187,7 @@ export function WorkoutCard({ clientId, onChange }: { clientId: string; onChange
         </div>
       )}
 
-      {session?.coach_note && state.kind !== 'done_today' && (
+      {session?.coach_note && state.kind !== 'done_today' && !backupToday && (
         <p className="text-sm text-[#e2e8f0] leading-snug"><span className="text-[#94a3b8]">Coach Mohit: </span>{session.coach_note}</p>
       )}
       <Link href="/workout/plan" className="text-sm font-semibold self-start" style={{ color: CYAN }}>
